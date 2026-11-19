@@ -50,10 +50,13 @@ module SpokenSummary
     In the summary, "I" is always the assistant and "you" is always the user.
     Never call the assistant "you", "it" or "the assistant", and never call the
     user "I".
-    If the message ends with a question to the user, end the summary with that
-    question.
+    Only if the message itself asks the user a question, with a question mark,
+    end the summary with that question. Never turn a statement into a question,
+    and never add an offer, request or next step the message doesn't state.
 
     Examples:
+    "The fixes are pushed and CI is running; QA comes next once it's green" becomes
+    "I pushed the fixes and CI is running; QA comes next once it's green."
     "I committed it as 7bfe64d and opened PR #56255" becomes
     "I committed it and opened the PR that adds spoken summaries."
     "You'll need to mark it ready once you've done the QA" becomes
