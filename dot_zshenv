@@ -20,6 +20,11 @@ shims_and_wrappers_first
 # The shadowing above is deliberate, so silence brew's hint warning about it on every upgrade.
 export HOMEBREW_NO_PATH_SHADOW_CHECK=1
 
+# mise reads mise/config.toml in parent dirs, so from anywhere under the chezmoi source's
+# dot_config/ it loads the global config's source copy as an untrusted project config, and every
+# shim fails. An env var, not the TOML setting: mise discovers config files before reading settings.
+export MISE_IGNORED_CONFIG_PATHS="$HOME/.local/share/chezmoi/dot_config/mise/config.toml"
+
 # payaus native dev. In .zshenv (not .zshrc) so non-interactive shells — scripts, git hooks, agents —
 # see it, not just interactive terminals. config/boot.rb loads .env.local when set (skipped in tests);
 # DEV_CATCH_EMAIL routes dev mail to the local mailpit catcher.
