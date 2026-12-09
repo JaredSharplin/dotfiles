@@ -47,7 +47,7 @@ gh api graphql -f query='
             line
             comments(first:50) {
               nodes {
-                author { login }
+                author { login __typename }
                 body
                 createdAt
                 url
@@ -62,10 +62,20 @@ gh api graphql -f query='
   --jq '.data.repository.pullRequest.reviewThreads.nodes
     | map(select(.isResolved == false))
     | .[]
-    | {threadId: .id, file: .path, line: .line, comments: [.comments.nodes[] | {author: .author.login, body: .body, url: .url}]}'
+    | {threadId: .id, file: .path, line: .line, comments: [.comments.nodes[] | {author: .author.login, authorType: .author.__typename, body: .body, url: .url}]}'
 ```
 
 Save the result. You'll need the thread IDs to reply via the `addPullRequestReviewThreadReply` mutation.
+
+### Also fetch the AI review summary
+
+The AI review (github-actions) posts its findings in one PR comment, not as review threads, so the threads query misses them. Fetch the latest summary in the same step:
+
+```bash
+gh pr view $PR --json comments --jq '[.comments[] | select(.author.login == "github-actions" and (.body | startswith("## AI code review")))] | last | .body'
+```
+
+The findings are under "Findings in full". Each one is a fix group like any thread. A finding with no thread gets no reply in Step 8: the next AI review run sees the fix in the diff.
 
 ## Step 3: Group and triage
 
@@ -144,9 +154,15 @@ gh api graphql -f query='
 ' -F threadId="$THREAD_ID" -F body="Thanks, fixed in $SHA"
 ```
 
-**The reply body is `Thanks, fixed in <sha>` and nothing else.** No description of the approach, no pointers to other tests, no offers, no reasoning — the SHA is what the reviewer needs and the diff carries the rest.
+**The reply depends on who opened the thread.** A bot opened it when the first comment's `authorType` is `Bot` or its login is `github-actions` or ends in `[bot]`, as with the AI review.
 
-For a **deferred** or **disputed** thread there is no such reply: bring the wording to the user and let them post it. Writing prose in their voice is not yours to do.
+- **A person, fixed:** `Thanks, fixed in <sha>` and nothing else. No description of the approach, no pointers to other tests, no offers, no reasoning — the SHA is what the reviewer needs and the diff carries the rest.
+- **A bot, fixed:** `Fixed in <sha>`.
+- **A bot, declined:** `Declined`. Post it only after the user chose not to act on the finding.
+
+Don't thank a bot. The AI review reads these replies on its next run to see which findings were handled, so a plain status is all it needs.
+
+For a person's **deferred** or **disputed** thread there is no such reply: bring the wording to the user and let them post it. Writing prose in their voice is not yours to do.
 
 ## Step 9: Report
 
@@ -162,7 +178,7 @@ Summarise to the user:
 - **Never resolve threads.** That's the reviewer's job — resolving prematurely makes it harder for them to track that they actually checked the fix.
 - **One commit per logical group, not per thread.** Reviewers reading the diff want to see the net change, not a thread-by-thread audit trail.
 - **Don't expand scope.** Address only what was raised. Adjacent cleanup goes in a follow-up.
-- **A reply is `Thanks, fixed in <sha>` and nothing else.** No approach summary, no context, no offers. Anything beyond the SHA is speaking for the user — for a deferred or disputed thread, hand them the wording instead of posting it.
+- **A reply is `Thanks, fixed in <sha>` to a person, `Fixed in <sha>` or `Declined` to a bot, and nothing else.** No approach summary, no context, no offers. Anything beyond that is speaking for the user — for a person's deferred or disputed thread, hand them the wording instead of posting it.
 - **Don't push hooks-skip flags.** Per global AGENTS.md, `--no-verify` is off the table; let pre-commit hooks run.
 - **Don't auto-iterate on verification failures.** If manual-verifier returns FAIL, surface and stop. The user decides whether to retry.
 

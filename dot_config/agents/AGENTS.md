@@ -45,7 +45,7 @@ The exhale comes from the `exhalekit` plugin (`TandaHQ/claude-plugins`): a hook 
 
 ## Planning coding work
 
-Every implementation plan uses **TDD — no exceptions.** Structure it around the inhale/exhale loop above: write the failing tests first, then the implementation that passes them, then the exhale refactor. A plan that leads with implementation is wrong. This is an absolute, not a default.
+Every implementation plan uses **TDD for behaviour a test can verify.** Structure it around the inhale/exhale loop above: write the failing tests first, then the implementation that passes them, then the exhale refactor. A plan that leads with implementation is wrong. Where the only possible test is a *change detector* — asserting an LLM prompt's wording, a config value, copy text — verify by exercising the real thing instead (run the model on sample inputs, apply the config and observe it), and name that check in the plan.
 
 Plans must also **name the skills to load as explicit, mandatory steps**, at the point in the sequence where they apply — not as a vague aside. Write the literal invocation, e.g. "Load `/write-ruby-tests` before writing the test file", "Load `/write-react-tests` for the JS tests", "Load `/database-migrations` before the migration". If a step is governed by a skill, the plan says which skill and when.
 
@@ -54,6 +54,10 @@ Plans must also **name the skills to load as explicit, mandatory steps**, at the
 Use `bin/rails test file.rb:123` — always with the line number. Don't use `bin/dev test`.
 
 Match each test run to its cost. Quick runs go in the foreground: the tests covering the change, or a whole file of plain unit tests. Slow runs go in `run_in_background` so the conversation keeps moving: multi-file runs, files that build award template rules (`reload_local_rules!`, `create_local_rules!`, `run_test_on_each_award`), and any file an earlier run showed taking over a minute. In a slow file, run only the `file:line`s that prove the change — still in the background.
+
+## Run the real entrypoint
+
+Passing tests don't prove a script starts: they hand it stand-ins, such as a Hash for `ENV` or stubbed `gh` calls. Before handing over a change to anything a workflow, CI or a person runs directly (`.github/scripts`, `bin/`, `script/`, `lib/tasks`, hooks), run it the way its caller does, in dry-run mode when it has one. Say in the handoff that you ran it. A shared script that fails to start breaks for every developer at once.
 
 ## Writing tests
 
@@ -281,31 +285,19 @@ bin/rails db:reset
 bin/rails db:migrate
 bin/rails runner '...'
 bin/rails console
-bin/rails rails_rbi:helpers   # regenerate sorbet/rails-rbi/*.rbi
 ```
 
-**RBI regeneration is surgical, not bulk.** When Sorbet complains about a missing method on a new helper/model/route (e.g. `_()` not resolving on a new helper because `include Kernel` isn't injected yet), the fix is to update the relevant `sorbet/rails-rbi/*.rbi` file — *not* to add `include Kernel`, a `T.unsafe`, or any inline workaround.
+**RBI regeneration is surgical, not bulk.** When Sorbet complains about a missing method on a new helper/model/route (e.g. `_()` not resolving on a new helper because `include Kernel` isn't injected yet), the fix is to regenerate the relevant `sorbet/rbi/dsl/*.rbi` file with Tapioca — *not* to add `include Kernel`, a `T.unsafe`, or any inline workaround.
 
-For models, **always pass the model name(s)** as task args. Bare `rails_rbi:models` regenerates every model RBI and produces a huge noisy diff. The task accepts a comma-separated list:
+Pass the constants you changed. A bare `tapioca dsl` regenerates everything (minutes, and a noisy diff when master's RBIs are stale):
 
 ```bash
-bin/rails 'rails_rbi:models[DataStream::Join]'
-bin/rails 'rails_rbi:models[Foo,Bar::Baz]'
+RAILS_ENV=test bundle exec tapioca dsl --environment test DataStream::Join Foo Bar::Baz
 ```
 
-(Quote the whole task arg — zsh interprets `[...]` as a glob.)
+payaus's `.claude/SORBET.md` has the table of what to regenerate for each kind of change (model, migration, job, mailer, helper, route). Regenerate before pushing: CI commits stale RBIs as "Regenerate RBIs", which costs a second build and moves the PR head.
 
-The other `rails_rbi:*` tasks don't take per-item args, but each only touches its own category of files (so the diff stays contained):
-
-- `rails_rbi:helpers` → regenerates `sorbet/rails-rbi/helpers/*.rbi` only
-- `rails_rbi:routes` → regenerates the routes RBI only
-- `rails_rbi:mailers` → mailer RBIs only
-- `rails_rbi:jobs` → job RBIs only
-- `rails_rbi:active_record` → AR base RBI only
-
-`rails_rbi:all` is off the table for fixing a single Sorbet error — it regenerates everything.
-
-If a regen still touches an RBI file you didn't expect, revert that file: `git checkout -- sorbet/rails-rbi/<file>.rbi`. A noisy multi-file RBI churn in a PR diff is a bug, not normal — if you can't articulate why an RBI was touched, revert it.
+If a regen touches an RBI file you didn't expect, revert that file: `git checkout -- sorbet/rbi/dsl/<file>.rbi`. A noisy multi-file RBI churn in a PR diff is a bug, not normal — if you can't articulate why an RBI was touched, revert it.
 
 **Migrations don't rewrite their own timing comments on native dev.** Payaus no-ops `MigrationTimings` file mutations when `RUNNING_LOCAL_NATIVE_ENV=true` (shipped in the native setup), so `db:migrate`/`db:reset` run normally but never touch the migration `.rb` files. If you ever see migration-file diffs after `db:migrate`, the marker isn't set in that shell.
 
@@ -405,7 +397,7 @@ After the re-run, if it's still red it's your code: `git diff master -- <file>` 
 
 ## GitHub comments
 
-Don't post comments on GitHub in my name — PR comments, review-thread replies, issue comments made through my `gh` login — unless I specifically ask. When I do ask, the reply is `Thanks, fixed in <sha>` and nothing else. Don't speak for me.
+Don't post comments on GitHub in my name — PR comments, review-thread replies, issue comments made through my `gh` login — unless I specifically ask. Don't speak for me.
 
 This covers what appears under my account, not what a bot posts. A skill step that hands results to a bot poster (e.g. `/code-review` dispatching `ai_review_dispatch.rb`, posted by github-actions[bot]) is outside this rule — run it as printed.
 

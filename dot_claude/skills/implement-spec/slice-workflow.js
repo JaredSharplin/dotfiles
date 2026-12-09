@@ -1,11 +1,10 @@
 export const meta = {
   name: 'implement-spec-slice',
-  description: 'Take one spec slice to a verified draft PR: build, review, browser-QA gate, PR screenshots; CI fix loop only with start_at ci',
+  description: 'Take one spec slice to a verified draft PR: build, browser-QA gate, PR screenshots; CI fix loop only with start_at ci',
   whenToUse: 'Launched by the implement-spec skill, one run per slice',
   phases: [
     { title: 'Preflight', detail: 'Native dev, local DB and git town ready' },
     { title: 'Build', detail: 'TDD build of the slice to a draft PR' },
-    { title: 'Review', detail: "The team's code-review workflow plus a spec check, posted to the PR, then fixes" },
     { title: 'QA', detail: 'manual-verifier gate, fix and re-verify' },
     { title: 'PR', detail: 'Screenshots and QA boxes on the PR' },
     { title: 'CI', detail: 'Fix red CI (start_at: ci only)' },
@@ -13,9 +12,9 @@ export const meta = {
 }
 
 const SPEC = args.spec
-const STAGES = ['build', 'review', 'qa', 'ci']
+const STAGES = ['build', 'qa', 'ci']
 const revising = args.start_at === 'revise'
-const startIndex = revising ? STAGES.indexOf('review') : STAGES.indexOf(args.start_at || 'build')
+const startIndex = revising ? STAGES.indexOf('qa') : STAGES.indexOf(args.start_at || 'build')
 const knownIssues = [...(args.known_issues || [])]
 const browserQa = args.qa !== false
 const NO_QA = 'This slice has no user-visible change, so it has no browser QA: return qa_checklist as an empty string, and say in the PR\'s Manual Browser QA section that there is nothing user-visible to verify.'
@@ -39,50 +38,6 @@ const BUILD = {
     summary: { type: 'string' }, blockers: { type: 'array', items: { type: 'string' } }, ...EXHALE_LEFT,
   },
   required: ['status', 'branch', 'worktree_path', 'summary', 'blockers'],
-}
-const REVIEW = {
-  type: 'object',
-  properties: {
-    findings: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          file: { type: 'string' }, line: { type: 'number' },
-          severity: { type: 'string', enum: ['must_fix', 'should_fix', 'nit'] },
-          summary: { type: 'string' }, evidence: { type: 'string' },
-        },
-        required: ['file', 'severity', 'summary', 'evidence'],
-      },
-    },
-    head_sha: { type: 'string' },
-  },
-  required: ['findings', 'head_sha'],
-}
-const REPO = 'TandaHQ/payaus'
-const RUN_MODEL = args.model || 'claude-opus-5-5'
-const RUN_STAMP = {
-  type: 'object',
-  properties: { started_at: { type: 'string' }, started_epoch: { type: 'number' }, claude_code_version: { type: 'string' } },
-  required: ['started_at', 'started_epoch', 'claude_code_version'],
-}
-const POSTED = {
-  type: 'object',
-  properties: { posted: { type: 'boolean' }, message: { type: 'string' }, results_file: { type: 'string' } },
-  required: ['posted', 'message', 'results_file'],
-}
-const REVIEW_FIX = {
-  type: 'object',
-  properties: {
-    status: { type: 'string', enum: ['ok', 'blocked'] },
-    applied: { type: 'array', items: { type: 'string' } },
-    declined: { type: 'array', items: { type: 'object', properties: { finding: { type: 'string' }, reason: { type: 'string' } }, required: ['finding', 'reason'] } },
-    head_sha: { type: 'string' },
-    summary: { type: 'string' },
-    blockers: { type: 'array', items: { type: 'string' } },
-    ...EXHALE_LEFT,
-  },
-  required: ['status', 'applied', 'declined', 'head_sha', 'summary', 'blockers'],
 }
 const QA = {
   type: 'object',
@@ -131,7 +86,6 @@ const CI = {
 
 const slice = { slice: args.slice, ...(args.existing || {}) }
 const exhaleLeft = []
-const reviews = []
 
 function track(result) {
   if (result && result.exhale_left) exhaleLeft.push(...result.exhale_left)
@@ -139,7 +93,7 @@ function track(result) {
 }
 
 function stop(stage, detail) {
-  return { status: 'blocked', stage, detail, ...slice, reviews, exhale_left: exhaleLeft, known_issues: knownIssues }
+  return { status: 'blocked', stage, detail, ...slice, exhale_left: exhaleLeft, known_issues: knownIssues }
 }
 
 function verify(attempt) {
@@ -183,6 +137,7 @@ ${RULES}`, { label: `qa-fix#${attempt}`, phase: 'QA', effort: 'medium', schema: 
   return { ok: false, reason: 'QA still failing after 3 rounds', qa }
 }
 
+if (!args.existing) {
 phase('Preflight')
 const preflight = await agent(`Preflight for building slice ${args.slice} of ${SPEC} in the payaus repo at /Users/jaredsharplin/programming/tanda/payaus. Confirm, fixing what is safe:
 - \`bin/rails db:migrate\` completes against the local native dev DB (run pending migrations; a failing migration, or anything needing db:reset or db:drop, is blocked — name the exact command for the user);
@@ -190,6 +145,7 @@ const preflight = await agent(`Preflight for building slice ${args.slice} of ${S
 - \`gh auth status\` is logged in.
 Return blocked with the single action the user must take if any check cannot be fixed safely.`, { label: 'preflight', phase: 'Preflight', model: 'haiku', effort: 'low', schema: RESULT })
 if (!preflight || preflight.status !== 'ok') return stop('Preflight', preflight)
+}
 
 if (startIndex <= 0) {
   const base = args.parent
@@ -207,46 +163,6 @@ ${RULES}`, { label: 'build', phase: 'Build', isolation: 'worktree', schema: BUIL
   if (!built || built.status !== 'ok' || !built.pr_number) return stop('Build', built)
   Object.assign(slice, { pr_number: built.pr_number, branch: built.branch, worktree_path: built.worktree_path, app_url: built.app_url, qa_checklist: built.qa_checklist })
   log(`Slice ${args.slice}: draft PR #${slice.pr_number}`)
-}
-
-async function teamReview(round) {
-  const stamp = await agent(`Run \`date -u +"%Y-%m-%dT%H:%M:%SZ %s"\` and \`claude --version\`. Return started_at (the ISO time), started_epoch (the seconds, as a number) and claude_code_version (the version number before " (Claude Code)"). Do nothing else.`, { label: `review-stamp-${round}`, phase: 'Review', model: 'haiku', effort: 'low', schema: RUN_STAMP })
-  if (!stamp) return { error: 'could not read the start time and Claude Code version' }
-  let reviewed
-  try {
-    reviewed = await workflow('code-review', { pr: `https://github.com/${REPO}/pull/${slice.pr_number}`, base_branch: '', run: { started_at: stamp.started_at, model: RUN_MODEL, claude_code_version: stamp.claude_code_version } })
-  } catch (error) {
-    return { error: `code-review workflow failed: ${error}` }
-  }
-  if (!reviewed?.results) return { skipped: reviewed?.report || 'the code-review workflow returned no results', findings: [] }
-  const posted = await agent(`Save a finished code review of PR #${slice.pr_number} as a results file for the coordinator to post. Run \`mktemp -d\` and \`date +%s\`. Set results.run.duration_ms to (the seconds now minus ${stamp.started_epoch}) times 1000. Write the results below, with that field set, as JSON to <the new directory>/ai-review-results.json with the Write tool. That is your whole task: return posted false, message "saved for the coordinator to post", and results_file (the absolute path of the file you wrote).
-${JSON.stringify(reviewed.results)}`, { label: `review-save-${round}`, phase: 'Review', model: 'haiku', effort: 'low', schema: POSTED })
-  const findings = reviewed.results.findings.map(f => ({ file: f.path, line: f.line, severity: 'should_fix', summary: f.title, evidence: f.body, source: `team review (${f.check})` }))
-  return { findings, head_sha: reviewed.results.head_sha, report: reviewed.report, posted: posted?.posted === true, post_message: posted?.message || 'the poster step did not run', results_file: posted?.results_file || null }
-}
-
-async function reviewRound(round, scope) {
-  const [team, spec] = await parallel([
-    () => teamReview(round),
-    () => agent(`Check draft PR #${slice.pr_number}, slice ${slice.slice} of ${SPEC}, for fidelity to the spec only — the team's code review runs separately, so don't repeat a general code review. Read the slice, the Implementation Decisions and any rules the spec sets for this kind of PR (for a harvest PR, its 'Types-only harvest' rules), then review ${scope}; the code at ${slice.worktree_path} is context, read-only. Report only where the PR departs from what the spec says: scope creep, files or changes the spec's rules exclude or say to hold back, a typing technique the spec rules out, a PR body that misstates what the PR does. Evidence for every finding. Return head_sha as \`git -C ${slice.worktree_path} rev-parse HEAD\`.`, { label: `spec-check-${round}`, phase: 'Review', model: 'haiku', schema: REVIEW }),
-  ])
-  if (!team || team.error) return { ok: false, stage: `Review (${round})`, detail: team?.error || 'the team code review did not finish' }
-  if (team.results_file) log(`Review ${round}: results for PR #${slice.pr_number} saved to ${team.results_file} for the coordinator to post`)
-  const findings = [...team.findings, ...(spec?.findings || []).map(f => ({ ...f, source: 'spec check' }))]
-  const actionable = findings.filter(f => f.severity !== 'nit')
-  const reviewedSha = team.head_sha || spec?.head_sha
-  const record = { round, findings, applied: [], declined: [], reviewed_sha: reviewedSha, head_sha: reviewedSha, team_review: team.skipped || team.report, posted: team.posted, post_message: team.post_message, results_file: team.results_file }
-  reviews.push(record)
-  if (!actionable.length) return { ok: true, changed: false }
-  const fix = track(await agent(`Apply review findings to draft PR #${slice.pr_number} (branch ${slice.branch}, worktree ${slice.worktree_path}):
-${JSON.stringify(actionable, null, 2)}
-
-Check each against the code and apply the genuine ones (test-first for behaviour), listing each in applied. A finding you judge wrong stays unapplied: list it in declined with the reason — the developer decides those. Run affected tests and lints, commit, push. Return head_sha as \`git -C ${slice.worktree_path} rev-parse HEAD\` after pushing. ${PREP(slice.worktree_path)}
-${RULES}`, { label: `review-fix-${round}`, phase: 'Review', effort: 'medium', schema: REVIEW_FIX }))
-  if (!fix || fix.status !== 'ok') return { ok: false, stage: `Review (${round})`, detail: fix }
-  Object.assign(record, { applied: fix.applied, declined: fix.declined, head_sha: fix.head_sha })
-  if (fix.declined.length) return { ok: false, stage: `Review declined (${round})`, detail: record }
-  return { ok: true, changed: fix.applied.length > 0 }
 }
 
 async function ciAndRecheck(round) {
@@ -278,12 +194,7 @@ ${RULES}`, { label: 'revise', phase: 'Build', schema: REVISE }))
   slice.qa_checklist = revised.qa_checklist
 }
 
-if (startIndex <= 1) {
-  const first = await reviewRound('first', `the full diff, read only through \`gh pr diff ${slice.pr_number}\``)
-  if (!first.ok) return stop(first.stage, first.detail)
-}
-
-if (browserQa && startIndex <= 2) {
+if (browserQa && startIndex <= 1) {
   const gate = await qaGate()
   if (!gate.ok) return stop('QA', gate)
   track(await agent(`Update draft PR #${slice.pr_number}'s body (worktree ${slice.worktree_path}): use the /git-town skill's screenshot workflow and follow its Screenshots rule — upload the screenshots QA marked \`lead\` prominently under their placeholders, and every \`supplemental\` one (other states, setup pages, Lookbook previews) in the collapsed More screenshots block — and tick each Manual Browser QA box this QA verified (QA passed, so that is every box). Edit those sections surgically and keep the rest of the body as it is.
@@ -294,23 +205,7 @@ ${RULES}`, { label: 'pr-screenshots', phase: 'PR', model: 'haiku', effort: 'low'
 if (args.start_at === 'ci') {
   const checks = await ciAndRecheck('requested')
   if (!checks.ok) return stop(checks.stage, checks.detail)
-  return { status: 'done', ...slice, reviews, exhale_left: exhaleLeft, ci: checks.ci.summary, known_issues: knownIssues }
+  return { status: 'done', ...slice, exhale_left: exhaleLeft, ci: checks.ci.summary, known_issues: knownIssues }
 }
 
-const nothingChangedSinceReview = reviews.length > 0 && !browserQa && reviews.every(r => r.applied.length === 0)
-if (nothingChangedSinceReview) return { status: 'done', ...slice, reviews, exhale_left: exhaleLeft, ci: 'not watched here: the coordinator watches CI in the background', known_issues: knownIssues }
-
-const reviewedHead = reviews.length ? reviews[reviews.length - 1].head_sha : null
-const finalScope = reviewedHead
-  ? `only the commits added since the first review: \`git -C ${slice.worktree_path} diff ${reviewedHead}..HEAD\` (empty means nothing to review — return no findings)`
-  : `the full diff, read only through \`gh pr diff ${slice.pr_number}\` (no earlier review ran in this run)`
-const final = await reviewRound('final', finalScope)
-if (!final.ok) return stop(final.stage, final.detail)
-if (final.changed) {
-  const fixedHead = reviews[reviews.length - 1].head_sha
-  const afterFix = await reviewRound('after-fix', `only the commits the final round's fixes added: \`git -C ${slice.worktree_path} diff ${reviews[reviews.length - 1].reviewed_sha}..${fixedHead}\` (empty means nothing to review — return no findings)`)
-  if (!afterFix.ok) return stop(afterFix.stage, afterFix.detail)
-  if (afterFix.changed) return stop('Review after fix', reviews[reviews.length - 1])
-}
-
-return { status: 'done', ...slice, reviews, exhale_left: exhaleLeft, ci: 'not watched here: the coordinator watches CI in the background', known_issues: knownIssues }
+return { status: 'done', ...slice, exhale_left: exhaleLeft, ci: 'not watched here: the coordinator watches CI in the background', known_issues: knownIssues }
