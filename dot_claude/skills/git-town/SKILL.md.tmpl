@@ -218,7 +218,7 @@ gh pr create --draft --base "$parent" \
 link-github-stack                               # registers the stack with GitHub; does nothing on an unstacked branch
 ```
 
-Draft the body in `<scratchpad>/pr-body.md` and humanize it first (see *Humanize every body before it goes out* under *PR Style Guide*). `git town sync` integrates the parent locally (no push); `gh pr create --draft` then pushes the branch and opens the PR **as a draft** in one step, assignee and labels inline. Opening as a draft keeps CI quiet from the start (Buildkite skips drafts — payaus #56255). `--base` is the branch's git-town parent (`master` for an ordinary branch). (Git Town 23 can't open drafts, so `gh` handles creation.)
+Draft the body in `<scratchpad>/pr-body.md` and humanize it first (see *Humanize every body before it goes out* under *PR Style Guide*). `git town sync` integrates the parent locally (no push); `gh pr create --draft` then pushes the branch and opens the PR **as a draft** in one step, assignee and labels inline. Opening as a draft keeps CI quiet from the start (Buildkite skips drafts). `--base` is the branch's git-town parent (`master` for an ordinary branch). (Git Town 23 can't open drafts, so `gh` handles creation.)
 
 **Don't default an empty `parent` to `master`.** Empty means no parent was recorded, not that the parent is master — on a stacked branch that guess opens the PR against the wrong base and the diff shows the parent's commits as yours. Record the real parent with `git town set-parent`, then create the PR.
 
@@ -250,7 +250,7 @@ The draft still gets full browser QA from Claude before handoff: screenshots fil
 
 Since the PR stays a draft, attaching `run-bk` is what runs CI on the branch. Attach it when the branch is finished and going to review — a colleague won't review without a green build. While commits are still landing, leave it off.
 
-**Mechanics.** The label alone starts nothing: `prepare-pipeline.sh` reads it when a build begins (payaus #56255), so label first, then push the build.
+**Mechanics.** The label alone starts nothing: `prepare-pipeline.sh` reads it when a build begins, so label first, then push the build.
 
 ```bash
 gh pr edit <number> --add-label run-bk

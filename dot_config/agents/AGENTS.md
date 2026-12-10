@@ -227,7 +227,7 @@ JSON: `require 'json'` — `JSON.parse(...)` and `.to_json`.
 
 # Commands that cause real damage
 
-Use `git town sync` / `git town propose` for pushing rather than `git push`, and create new commits rather than amending (`git push --force` and `git commit --amend` are off the table). No hook enforces this — it's a convention to follow.
+Use `git town sync --push` for pushing rather than `git push`, and create new commits rather than amending (`git push --force` and `git commit --amend` are off the table). No hook enforces this — it's a convention to follow.
 
 For everything else, use the alternative — these aren't judgment calls:
 
@@ -258,7 +258,7 @@ Local DB targeting is automatic. `RUNNING_LOCAL_NATIVE_ENV=true` is exported fro
 bin/native/ensure_running.sh   # from inside the repo or worktree
 ```
 
-Installs/starts services (puma-dev, Postgres, MinIO, memcached, mailpit), writes a domain-templated `.native.env` (`APP_HOST_URL=<dirname>.test`), and creates the puma-dev symlink. After it finishes, the directory serves at `https://<dirname>.test`. It's idempotent, and safe alongside the dotfiles-managed `~/.zshenv`.
+Installs/starts services (puma-dev, Postgres, RustFS, memcached, mailpit), writes a domain-templated `.native.env` (`APP_HOST_URL=<dirname>.test`), and creates the puma-dev symlink. After it finishes, the directory serves at `https://<dirname>.test`. It's idempotent, and safe alongside the dotfiles-managed `~/.zshenv`.
 
 Queued jobs and mail need a Delayed Job worker: nothing supervises one, so `deliver_later` and queued jobs do nothing until you start `bin/native/worker` (it stays in the foreground, so background it or give it its own terminal). Signing in with `dev-sign-in-url` (below) doesn't need one.
 
@@ -343,7 +343,7 @@ Use git town for branch management. Invoke the `/git-town` skill for detailed st
 
 - `git town hack feature/name` to start branches
 - `git town sync` instead of `git push`
-- `git town propose` to open a PR (syncs and opens in one step)
+- `git town sync`, then `gh pr create --draft` to open a PR (see *Creating and editing PRs*)
 
 ## Master stays free
 
@@ -375,7 +375,7 @@ Pushing is off by default (`push-branches = false`), which keeps CI spend down �
 - `gh pr create --draft` pushes the branch and opens the PR (see *Creating and editing PRs*). Because it opens as a draft, no CI runs yet.
 - `git town sync --push` pushes on purpose (e.g. to update an open PR).
 
-**Draft PRs run no CI.** Buildkite skips the pipeline on a draft PR unless it carries the `run-bk` label (payaus #56255; the skip fails open, so an API hiccup runs CI rather than skipping it). Since PRs stay drafts until I flip them ready, attaching `run-bk` is what runs CI on a branch — `/git-town` has when and how.
+**Draft PRs run no CI.** Buildkite skips the pipeline on a draft PR unless it carries the `run-bk` label (the skip fails open, so an API hiccup runs CI rather than skipping it). Since PRs stay drafts until I flip them ready, attaching `run-bk` is what runs CI on a branch — `/git-town` has when and how.
 
 Feature sync strategy is `merge` (not compress/rebase), so syncs never rewrite history — a later push is always a clean fast-forward.
 
