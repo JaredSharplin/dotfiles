@@ -787,7 +787,7 @@ link-github-stack   # once, after the last PR exists
 - **ALWAYS check current branch status before starting any feature work**
 - **Include `git town hack feature/branch-name` as first step in implementation plans**
 - Use git town for all branch management and stacked development
-- Branch naming: feature/task-description or feature/task-id-description
+- Branch naming: follow the project's own branch-naming rule (payaus: `AGENTS.md` → *Git & PRs*); where it has none, use `feature/<description>`
 - Standard workflow: 1) Check current branch, 2) Create feature branch, 3) Implement code, 4) Write tests, 5) Commit
 - **Create PRs with `gh pr create --draft` after `git town sync` — opens as a draft, CI stays quiet.**
 - **`git town sync` does NOT push (pushing is off by default) — push deliberately with `git town sync --push`; `gh pr create` pushes the branch as it opens the PR**

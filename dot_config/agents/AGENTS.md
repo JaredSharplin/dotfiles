@@ -233,7 +233,7 @@ For everything else, use the alternative — these aren't judgment calls:
 
 | Don't use                                   | Use instead                                    | Why                                                             |
 |---------------------------------------------|------------------------------------------------|-----------------------------------------------------------------|
-| `bin/dev` for app dev (server, migrate, watch) | Native dev (`bin/native/ensure_running.sh`, then bare `bin/rails`) | Native dev is the default path for this developer |
+| `bin/dev` for app dev (server, migrate, watch) | Native dev (`bin/native/dev setup`, then bare `bin/rails`) | Native dev is the default path for this developer |
 | `sed -i`, `awk -i`, `perl -i`, `ruby -i`    | Read + Edit tools                              | Inline edits frequently introduce syntax errors, hard to reverse |
 | `rm`                                        | `trash`                                        | Recoverable                                                      |
 | `chezmoi apply --force`                     | `chezmoi apply` with review                    | Silently overwrites uncommitted edits                            |
@@ -246,23 +246,14 @@ This developer runs the app natively via payaus's shipped native dev setup (puma
 
 Local DB targeting is automatic. `RUNNING_LOCAL_NATIVE_ENV=true` is exported from `~/.zshenv`, which every shell reads — including the non-interactive ones agents and hooks run in. So `config/boot.rb` loads the repo's `.native.env` (localhost DB + `IN_CONTAINER`) and bare `bin/rails` hits the **local** DB. In the test env `boot.rb` skips `.native.env`, so tests stay clean.
 
-## When to use native local dev
+## Commands
 
-- Browser verification of changes via Chrome MCP
-- Database operations on the local dev database
-- Running the Rails app locally without Docker
+payaus's `bin/native/AGENTS.md` is the reference for checking, starting, stopping and reading logs (`bin/native/dev status`, `start`, `wait`, `worker`, `webpack`, `restart`, `logs`). Follow it, with two overrides of mine:
 
-## Setup a directory for native dev
+- **Run `bin/native/dev setup` yourself** rather than asking me to. If it stops at a `sudo` prompt, ask me to run it.
+- **Migrate the local DB without asking** — see *Pending migrations* below. Its "check with the developer before … migrating" doesn't apply to me; dropping or resetting still does.
 
-```bash
-bin/native/ensure_running.sh   # from inside the repo or worktree
-```
-
-Installs/starts services (puma-dev, Postgres, RustFS, memcached, mailpit), writes a domain-templated `.native.env` (`APP_HOST_URL=<dirname>.test`), and creates the puma-dev symlink. After it finishes, the directory serves at `https://<dirname>.test`. It's idempotent, and safe alongside the dotfiles-managed `~/.zshenv`.
-
-Queued jobs and mail need a Delayed Job worker: nothing supervises one, so `deliver_later` and queued jobs do nothing until you start `bin/native/worker` (it stays in the foreground, so background it or give it its own terminal). Signing in with `dev-sign-in-url` (below) doesn't need one.
-
-The main repo → `https://payaus.test`. Worktrees use their directory name (e.g. `my-feature` → `https://my-feature.test`).
+The main repo serves at `https://payaus.test`; a worktree at `https://<dirname>.test`.
 
 ## Ephemeral worktrees from agent view
 
@@ -270,13 +261,13 @@ When Claude Code's `EnterWorktree` tool runs (used by agent view, `Agent(isolati
 
 **Keep the worktree warm.** That setup costs minutes, so spend one `EnterWorktree` per session: move in and run everything there, verification probes included. It stays warm after the task looks done — follow-up questions land in the same worktree. `ExitWorktree` is mine to call, at the session-exit prompt.
 
-Native dev is opt-in on top of that hook: when a task in an ephemeral worktree needs browser verification, run `bin/native/ensure_running.sh` from inside the worktree.
+Native dev is opt-in on top of that hook: when a task in an ephemeral worktree needs browser verification, run `bin/native/dev setup` from inside the worktree.
 
 ## Rails commands in native local dev
 
 Bare `bin/rails ...` runs against the **local** DB (via the marker + `.native.env` mechanism described above). Just run it — migrations and other local DB work are expected and safe, don't ask first. `bin/rails test` uses the test DB.
 
-A missing `.native.env` makes dev `bin/rails` error out where it stands: the vault can't decrypt secrets locally and the remote DB host is unreachable from your machine. Run `bin/native/ensure_running.sh` to recreate it.
+A missing `.native.env` makes dev `bin/rails` error out where it stands: the vault can't decrypt secrets locally and the remote DB host is unreachable from your machine. Run `bin/native/dev setup` to recreate it.
 
 **Pending migrations are not a decision point.** A `PendingMigrationError`, or pending migrations blocking boot/QA, means: run `bin/rails db:migrate` — however many are pending, don't ask, don't propose isolating the worktree's DB, don't skip QA over it. (`db:reset`/`db:drop` discard data — those are the only local DB commands worth confirming first.)
 
@@ -301,20 +292,9 @@ If a regen touches an RBI file you didn't expect, revert that file: `git checkou
 
 **Migrations don't rewrite their own timing comments on native dev.** Payaus no-ops `MigrationTimings` file mutations when `RUNNING_LOCAL_NATIVE_ENV=true` (shipped in the native setup), so `db:migrate`/`db:reset` run normally but never touch the migration `.rb` files. If you ever see migration-file diffs after `db:migrate`, the marker isn't set in that shell.
 
-## Restarting the app
+**Don't pipe `bin/native/dev restart` through `tail`/`head`.** On boot failure it prints the Rails exception class and message first and the middleware stack last, so `tail` cuts off the cause. If the output is long, redirect it to a file and read that.
 
-Use `bin/native/restart`. It touches `tmp/restart.txt` (puma-dev's restart mechanism) then polls until the app finishes booting (puma-dev returns 502 during the boot window) and recovers a wedged app. Without the wait, the next browser request may hit the 502 window and appear broken.
-
-**Never pipe `bin/native/restart` through `tail`/`head`.** On boot failure it surfaces the Rails exception by parsing the dev-mode error page — the exception class and message print first, the middleware stack last. `tail -N` chops off the cause and leaves you staring at middleware noise. If output is too long, redirect to a file and read it with the Read tool.
-
-## Assets
-
-`yarn watch` compiles assets with `webpack --watch` (writes to `public/assets/webpack/`, puma-dev serves them). No port, so multiple worktrees can build in parallel — unlike `yarn serve` (webpack-dev-server, port 8081, one per machine, HMR).
-
-- **Never** launch `yarn watch` in `run_in_background` with a piped `tail`/`head`/`grep` — pipe buffering hides the output. If you must stream it, grep `--line-buffered` for webpack's own `compiled .* in \d+ ms` marker.
-- For a one-shot compile before browser verification (e.g. an agent about to run Chrome MCP), use `yarn build` (compiles once and exits).
-
-After recompiling assets, hard-refresh the browser (`ignoreCache: true` in Chrome MCP) to avoid stale cached bundles.
+After assets recompile, hard-refresh the browser (`ignoreCache: true` in Chrome MCP) to avoid stale bundles.
 
 ## Signing in (local seeded DB)
 
@@ -324,10 +304,6 @@ Browser verification signs in with `dev-sign-in-url`, never the login form. It p
 - `sysadmin` — Team Tanda's `info@tanda.co`, for `/internal/*` and other sysadmin tooling. Those pages are verified on native dev like any other.
 
 For my own manual sign-ins: `demoaccount+1@tanda.co` / `TandaDemoOrg1!`, `info@tanda.co` / `TandaLocalDev1!`.
-
-## Full documentation
-
-See `docs/local-native-setup.md` in payaus for setup, architecture, and troubleshooting.
 
 # Modifying config files
 
