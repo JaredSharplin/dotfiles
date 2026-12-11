@@ -1,7 +1,7 @@
 // Keybindings come from zellij's built-in unlock-first preset (Ctrl g unlocks).
 keybinds preset="unlock-first" {}
 
-theme "gruvbox-dark"
+theme "kanagawa"
 // The desktop app doesn't inherit EDITOR from .zshrc, so name it outright
 scrollback_editor "/opt/homebrew/bin/nvim"
 
