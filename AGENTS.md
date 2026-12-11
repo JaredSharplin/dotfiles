@@ -45,7 +45,7 @@ All PRs start as drafts. GitHub is the source of truth for PR status:
 
 ## Conventions
 
-- Theme: gruvbox-dark everywhere (terminal, editor, status bar)
+- Theme: kanagawa everywhere (Zellij, Neovim); other tools use the terminal's colours
 - Keybindings: vim-style navigation
 - Paths: XDG-compliant (`~/.config/`, `~/.local/share/`)
 - Shell: zsh on macOS, bash on Linux
