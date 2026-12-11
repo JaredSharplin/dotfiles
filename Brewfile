@@ -43,8 +43,7 @@ brew "PeonPing/tap/peon-ping"  # settings.json wires 10 hook events to its peon.
 brew "ollama"                  # serves the phonon speech model being trialled for spoken-summary.rb
 
 # Casks
-cask "ghostty"              # config in dot_config/ghostty/
-cask "font-jetbrains-mono"  # zellij terminal's font; ghostty bundles its own copy
+cask "font-jetbrains-mono"  # zellij terminal's font
 cask "google-chrome"        # browser QA target
 cask "karabiner-elements"   # config in dot_config/private_karabiner/
 cask "rectangle"            # window management

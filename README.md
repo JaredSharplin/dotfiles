@@ -45,7 +45,7 @@ Two more things that bite on a fresh machine:
 
 ## Platform Support
 
-- **macOS** — Homebrew (`Brewfile`), zsh, Ghostty, Karabiner
+- **macOS** — Homebrew (`Brewfile`), zsh, Zellij terminal, Karabiner
 - **Linux** — pacman/yay (Arch), bash, Hyprland, keyd
 
 ## What's Managed
@@ -58,7 +58,6 @@ Two more things that bite on a fresh machine:
 | Lazygit | `dot_config/lazygit/` |
 | Git | `dot_config/git/` |
 | Starship | (via Brewfile) |
-| Ghostty (macOS) | `dot_config/ghostty/` |
 | Hyprland (Linux) | `dot_config/hypr/` |
 | keyd (Linux) | `etc/keyd/` |
 

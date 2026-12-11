@@ -5,7 +5,6 @@ theme "gruvbox-dark"
 // The desktop app doesn't inherit EDITOR from .zshrc, so name it outright
 scrollback_editor "/opt/homebrew/bin/nvim"
 
-// Ported from dot_config/ghostty/config
 terminal {
     font "JetBrains Mono"
     font_size 16
