@@ -1,5 +1,6 @@
 add_newline = true
 command_timeout = 200
+palette = "kanagawa"
 format = "[$directory$git_branch$git_status]($style)${custom.git-town}$character"
 
 [character]
@@ -38,3 +39,11 @@ format = "[ $output ]($style)"
 style = "bg:yellow fg:black"
 when = 'test -n "$(git town status --pending)"'
 ignore_timeout = true
+
+# From rebelot/kanagawa.nvim lua/kanagawa/colors.lua
+[palettes.kanagawa]
+aqua = "#7AA89F"    # waveAqua2
+orange = "#FFA066"  # surimiOrange
+yellow = "#E6C384"  # carpYellow
+red = "#FF5D62"     # peachRed
+black = "#16161D"   # sumiInk0
