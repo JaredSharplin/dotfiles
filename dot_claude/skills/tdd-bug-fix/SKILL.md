@@ -235,11 +235,7 @@ Write plan to plan file. Call `ExitPlanMode`.
 
 ### Step 9: Create PR
 
-Create PR using `gh pr create`. PR body must reference the Linear ticket and summarize:
-- The bug (what was wrong)
-- Root cause (why it happened)
-- Fix (what changed)
-- Test coverage (what tests verify it)
+Load `/git-town` and create the PR the way it describes: its title format, its body layout and its PR style guide. Put the Linear ticket ID in the title.
 
 ## Guardrails
 
