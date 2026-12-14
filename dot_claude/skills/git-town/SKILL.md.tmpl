@@ -218,7 +218,7 @@ gh pr create --draft --base "$parent" \
 link-github-stack                               # registers the stack with GitHub; does nothing on an unstacked branch
 ```
 
-Draft the body in `<scratchpad>/pr-body.md` and humanize it first (see *Humanize every body before it goes out* under *PR Style Guide*). `git town sync` integrates the parent locally (no push); `gh pr create --draft` then pushes the branch and opens the PR **as a draft** in one step, assignee and labels inline. Opening as a draft keeps CI quiet from the start (Buildkite skips drafts). `--base` is the branch's git-town parent (`master` for an ordinary branch). (Git Town 23 can't open drafts, so `gh` handles creation.)
+Draft the body in `<scratchpad>/pr-body.md`, opening with the summary placeholder (see *Body Structure*), and humanize it first (see *Humanize every body before it goes out* under *PR Style Guide*). `git town sync` integrates the parent locally (no push); `gh pr create --draft` then pushes the branch and opens the PR **as a draft** in one step, assignee and labels inline. Opening as a draft keeps CI quiet from the start (Buildkite skips drafts). `--base` is the branch's git-town parent (`master` for an ordinary branch). (Git Town 23 can't open drafts, so `gh` handles creation.)
 
 **Don't default an empty `parent` to `master`.** Empty means no parent was recorded, not that the parent is master — on a stacked branch that guess opens the PR against the wrong base and the diff shows the parent's commits as yours. Record the real parent with `git town set-parent`, then create the PR.
 
@@ -385,9 +385,20 @@ Exact template: `<TICKET_ID> (<type>) <N>/<M> | <Verb phrase>`
 
 ### Body Structure
 
-Always use `### Level-3 headers` and `<br/>` between every section, in this order. **Put a blank line on both sides of every `<br/>`** — GitHub won't render the spacer or the following heading correctly if the `<br/>` is jammed against adjacent lines:
+The team asks for PR bodies in the author's own words, with AI-written wording kept in a `<details>` block. So every body opens with Jared's summary, and everything Claude writes sits in one collapsed block beneath it:
+
+- **Jared's summary is his to write.** At `gh pr create` time it is the placeholder line `_TODO: summary in my own words_`, and it stays that placeholder until Jared replaces it. When handing a PR back, remind him the summary is still his to write. Once he has written it, it is his text: carry it through every body edit exactly as he left it.
+- **The AI-drafted block** holds Background, Features / Changes and Manual Browser QA Tasks. All the rules below still apply inside it.
+- **Screenshots sit below the block**, visible. They are evidence, not wording, and the lead images are there so a reviewer sees them.
+
+Always use `### Level-3 headers` and `<br/>` between every section, in this order. **Put a blank line on both sides of every `<br/>`, after the `<summary>` line and before `</details>`.** GitHub renders the markdown inside the block, and the following heading, only with those blank lines:
 
 ```markdown
+_TODO: summary in my own words_
+
+<details>
+<summary>AI-drafted details</summary>
+
 ### Background
 ...
 
@@ -400,6 +411,8 @@ Always use `### Level-3 headers` and `<br/>` between every section, in this orde
 
 ### Manual Browser QA Tasks
 ...
+
+</details>
 
 <br/>
 
@@ -640,7 +653,7 @@ gh pr edit <number> --body-file <scratchpad>/pr-<number>-body.md
 
 - **Always fetch the current body first** — never assume you know what's there
 - **Surgical edits only** — insert, append, or replace specific sections. Never rewrite the full body
-- **Preserve user state** — checked checkboxes (`[x]`, whether the developer ticked them or Claude checked them after its own QA), manually added notes, reviewer comments in the body
+- **Preserve user state** — Jared's summary at the top of the body, checked checkboxes (`[x]`, whether the developer ticked them or Claude checked them after its own QA), manually added notes, reviewer comments in the body
 - **Leave `<!-- branch-stack-start -->` / `<!-- branch-stack-end -->` blocks alone** — git town manages these
 
 ---
