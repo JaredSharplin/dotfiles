@@ -484,7 +484,7 @@ Name the environment in the prompt, so it doesn't ask:
   ```
 
   The local DB is ours to shape: when the scenario needs data the seeds lack (a partner org, an archived record), `/browser-qa` builds it with `bin/rails runner`.
-- **The dev box, through `/qa`**, is for a bug or behaviour that belongs to a specific customer's data: a ticket naming an org, user or record. `/qa` brings the box up, picks the org and runs `/browser-qa` there.
+- **The dev box** is for a bug or behaviour that belongs to a specific customer's data: a ticket naming an org, user or record. Run `git town sync` first, so the branch matches the shared database, which is migrated as master merges. Then `/browser-qa <PR number> use the dev box and org <org id>`. It signs in as a per-developer bot; when the box isn't running, it asks Jared to start `bin/run`.
 
 A `fail` report means the work isn't done: fix the code and run it again. A change with no user-visible surface skips browser QA; say so when handing back.
 
