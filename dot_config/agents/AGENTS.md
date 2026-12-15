@@ -251,7 +251,7 @@ Local DB targeting is automatic. `RUNNING_LOCAL_NATIVE_ENV=true` is exported fro
 payaus's `bin/native/AGENTS.md` is the reference for checking, starting, stopping and reading logs (`bin/native/dev status`, `start`, `wait`, `worker`, `webpack`, `restart`, `logs`). Follow it, with two overrides of mine:
 
 - **Run `bin/native/dev setup` yourself** rather than asking me to. If it stops at a `sudo` prompt, ask me to run it.
-- **Migrate the local DB without asking** — see *Pending migrations* below. Its "check with the developer before … migrating" doesn't apply to me; dropping or resetting still does.
+- **Change the local DB without asking** — see *The local DB is disposable* below. Its "check with the developer before … migrating" doesn't apply to me, and neither does any caution about dropping or resetting.
 
 The main repo serves at `https://payaus.test`; a worktree at `https://<dirname>.test`.
 
@@ -269,7 +269,7 @@ Bare `bin/rails ...` runs against the **local** DB (via the marker + `.native.en
 
 A missing `.native.env` makes dev `bin/rails` error out where it stands: the vault can't decrypt secrets locally and the remote DB host is unreachable from your machine. Run `bin/native/dev setup` to recreate it.
 
-**Pending migrations are not a decision point.** A `PendingMigrationError`, or pending migrations blocking boot/QA, means: run `bin/rails db:migrate` — however many are pending, don't ask, don't propose isolating the worktree's DB, don't skip QA over it. (`db:reset`/`db:drop` discard data — those are the only local DB commands worth confirming first.)
+**The local DB is disposable — unblock it yourself, never ask.** Its data doesn't matter to me. When it blocks boot, tests or QA (a `PendingMigrationError`, a migration that fails, a broken schema, missing seed data), do whatever gets it working and tell me afterwards what you did: run `bin/rails db:migrate` however many are pending, mark a migration that can't apply locally as run, drop a leftover table, or `bin/rails db:reset` and reseed. Don't stop to ask, don't propose isolating the worktree's DB, don't skip QA over it. Every native worktree shares this one `payaus_development` database, so a reset or a branch's migration in one worktree reaches the others too; I accept that. This covers the local native DB only — the remote dev box DB is shared and keeps its own rules.
 
 ```bash
 bin/rails db:reset
