@@ -387,14 +387,14 @@ Exact template: `<TICKET_ID> (<type>) <N>/<M> | <Verb phrase>`
 
 The team asks for PR bodies in the author's own words, with AI-written wording kept in a `<details>` block. So every body opens with Jared's summary, and everything Claude writes sits in one collapsed block beneath it:
 
-- **Jared's summary is his to write.** At `gh pr create` time it is the placeholder line `_TODO: summary in my own words_`, and it stays that placeholder until Jared replaces it. When handing a PR back, remind him the summary is still his to write. Once he has written it, it is his text: carry it through every body edit exactly as he left it.
+- **Jared's summary is his to write.** At `gh pr create` time it is the placeholder line `TODO`, and it stays that placeholder until Jared replaces it. When handing a PR back, remind him the summary is still his to write. Once he has written it, it is his text: carry it through every body edit exactly as he left it.
 - **The AI-drafted block** holds Background and Features / Changes. All the rules below still apply inside it.
 - **QA lives in a PR comment, not the body.** No QA tasks and no screenshots go in the body: `/browser-qa` posts the test plan, results and screenshots (see *Browser QA*).
 
 Always use `### Level-3 headers` and `<br/>` between every section, in this order. **Put a blank line on both sides of every `<br/>`, after the `<summary>` line and before `</details>`.** GitHub renders the markdown inside the block, and the following heading, only with those blank lines:
 
 ```markdown
-_TODO: summary in my own words_
+TODO
 
 <details>
 <summary>AI-drafted details</summary>
