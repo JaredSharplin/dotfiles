@@ -244,7 +244,7 @@ A registered stack behaves differently on GitHub:
 
 **Every PR is a draft, and the developer decides when it's ready.** Don't run `gh pr ready` on your own initiative — not as the obvious last step of a finished task, not because a PR looks done. When a PR looks ready, say so. When the developer explicitly asks you to mark specific PRs ready, run `gh pr ready` for exactly those PRs.
 
-The draft still gets full browser QA from Claude before handoff: screenshots filled (see *Screenshots* below) and the Manual Browser QA boxes checked for every task Claude verified (see *Checking the boxes after QA*). "Draft" means the developer hasn't reviewed, not that QA was skipped; leaving Screenshots placeholders unfilled on a user-visible change is an incomplete PR, not a handoff.
+The draft still gets full browser QA from Claude before handoff: a `/browser-qa` report on the PR (see *Browser QA* below). "Draft" means the developer hasn't reviewed, not that QA was skipped; a user-visible change handed back without that report is an incomplete PR, not a handoff.
 
 ### Running CI on a draft (`run-bk`)
 
@@ -355,7 +355,7 @@ On top of that, for PR bodies specifically:
 - **No padding.** Don't restate the title. Don't walk through the changes file-by-file or commit-by-commit.
 - **Data goes in a table.** Run counts, timings, before/after measurements — any numbers a reviewer compares — sit in a markdown table, one row per case.
 - **Only what the PR does.** No commentary on how the problem was found or how bad the old state was, and no questions, requests or open decisions aimed at reviewers — the body goes out in Jared's name. Anything you're unsure about or chose not to fix goes to him in the chat.
-- **The subject is the system, never the reader.** Every sentence in Background and Features is about the thing that changed — the page, the form, the integration. Never "you", "people", "someone", "a user", "nobody", "everybody". Write "the setup page records each step", not "you see what happens as people use it". Features bullets read best led by the verb: "Moves the API token onto the main form", "Alerts in Sentry when a system is unreachable". QA tasks are instructions to a reviewer and stay imperative — "Add a Redcat integration and confirm…" is right.
+- **The subject is the system, never the reader.** Every sentence in Background and Features is about the thing that changed — the page, the form, the integration. Never "you", "people", "someone", "a user", "nobody", "everybody". Write "the setup page records each step", not "you see what happens as people use it". Features bullets read best led by the verb: "Moves the API token onto the main form", "Alerts in Sentry when a system is unreachable".
 - **Plain statements of problem and fix.** "This PR fixes an issue where <fault>. It does this by <change>." Each sentence says one thing directly; contrast scaffolding ("used to", "instead of …", "rather than …") reads as generated text.
 - **No floating time words.** The body is read after merge, when "today", "currently", "now", "at the moment" and "at present" describe the wrong code. When the old behaviour needs stating, anchor it to the PR: "Before this PR, the review confirmed each report on its own." The fault template above does the same job in the past tense.
 
@@ -388,8 +388,8 @@ Exact template: `<TICKET_ID> (<type>) <N>/<M> | <Verb phrase>`
 The team asks for PR bodies in the author's own words, with AI-written wording kept in a `<details>` block. So every body opens with Jared's summary, and everything Claude writes sits in one collapsed block beneath it:
 
 - **Jared's summary is his to write.** At `gh pr create` time it is the placeholder line `_TODO: summary in my own words_`, and it stays that placeholder until Jared replaces it. When handing a PR back, remind him the summary is still his to write. Once he has written it, it is his text: carry it through every body edit exactly as he left it.
-- **The AI-drafted block** holds Background, Features / Changes and Manual Browser QA Tasks. All the rules below still apply inside it.
-- **Screenshots sit below the block**, visible. They are evidence, not wording, and the lead images are there so a reviewer sees them.
+- **The AI-drafted block** holds Background and Features / Changes. All the rules below still apply inside it.
+- **QA lives in a PR comment, not the body.** No QA tasks and no screenshots go in the body: `/browser-qa` posts the test plan, results and screenshots (see *Browser QA*).
 
 Always use `### Level-3 headers` and `<br/>` between every section, in this order. **Put a blank line on both sides of every `<br/>`, after the `<summary>` line and before `</details>`.** GitHub renders the markdown inside the block, and the following heading, only with those blank lines:
 
@@ -407,17 +407,7 @@ _TODO: summary in my own words_
 ### Features / Changes
 ...
 
-<br/>
-
-### Manual Browser QA Tasks
-...
-
 </details>
-
-<br/>
-
-### Screenshots
-...
 ```
 
 ### A full body, before and after
@@ -453,12 +443,6 @@ fourth slice of the Manage Data Streams reshape — the previous slice left a sl
 ### Features / Changes
 - The edit page now shows a chart of the stream's recent values
 - A values table sits below the chart so you can read the exact numbers
-
-<br/>
-
-### Manual Browser QA Tasks
-- [ ] Open any data stream's edit page and confirm the chart renders with its recent values
-- [ ] Check the values table below the chart matches what the chart is plotting
 ```
 
 ### Background
@@ -487,107 +471,22 @@ fourth slice of the Manage Data Streams reshape — the previous slice left a sl
 >
 > **Right**: Fixed duplicate wage comparison rows appearing when the same award level is assigned twice
 
-### Manual Browser QA Tasks
+### Browser QA
 
-This section is step-by-step instructions for a reviewer to manually verify the change in a browser. It is NOT a place to describe automated tests or what you did during development. Each task MUST be a markdown checkbox (`- [ ]`).
+Before handing back a PR with a user-visible change, run payaus's `/browser-qa` on it, after the last code change. It builds a test plan from the diff, the PR and the Linear ticket, drives the browser, and posts its report as a PR comment with every screenshot collapsed. Then it adds the `qa-complete` label. That comment is the PR's QA record.
 
-- Format every task as a checkbox: `- [ ] Navigate to Settings > Permissions and verify...`
-- Describe how a reviewer can verify this change through the browser — navigate to the page, perform the action, check the result
-- Think about the user journey: what does a human do to trigger this code path? That's your QA task
-- For bug fixes: reproduce using the actual reported data — reference the org ID, user, and steps from the Linear ticket. The reviewer should be able to follow the original reproduction steps and confirm the bug is fixed
-- NEVER include `bin/rails test`, automated test results, or descriptions of test coverage — that's what CI is for
-- NEVER write "Small change which is hard to manually test." — think through the user journey and describe it. Every change that touches code a user can trigger is testable through the browser. The only exception is a pure internal refactor with zero UI effect (e.g. renaming a private method, changing a log format) — and even then, describe what you'd check to confirm nothing broke
+Name the environment in the prompt, so it doesn't ask:
 
-#### Where QA runs and what it covers
+- **Native dev** is the default. Its login script can stop on the emailed login code, so name the sign-in too:
 
-Pick the environment before writing the tasks — it decides what the reviewer can reproduce:
+  ```
+  /browser-qa <PR number> use native. Sign in by opening the URL `dev-sign-in-url` prints (add `sysadmin` for /internal pages) with `bin/playwright-cli open <url>`, not scripts/login.sh.
+  ```
 
-- **Remote devbox via `/qa`** — the bug or behaviour belongs to a specific customer's data (a ticket naming an org, user, or record). The prod-scrubbed copy already holds that shape, so QA replays the reported steps on the reported org rather than an imitation of it.
-- **Native dev (local DB)** — everything else. The local DB is ours to shape: when the scenario needs data the seeds lack (a partner org, an archived record, a failing customer), build it with `bin/rails runner` as part of the QA.
+  The local DB is ours to shape: when the scenario needs data the seeds lack (a partner org, an archived record), `/browser-qa` builds it with `bin/rails runner`.
+- **The dev box, through `/qa`**, is for a bug or behaviour that belongs to a specific customer's data: a ticket naming an org, user or record. `/qa` brings the box up, picks the org and runs `/browser-qa` there.
 
-Cover every outcome the change can show, not only the success path. A feature that reports results gets a task per result it can report (success, partial failure, failure); a bug fix gets the reported failure replayed and seen to pass.
-
-When QA crosses background work (a job the button queues), split the `manual-verifier` dispatch around it: one dispatch presses the button, you watch the job finish (worker log, or a read-only console query), and a second dispatch checks the result. The verifier never waits on a job itself.
-
-#### Checking the boxes after QA
-
-Write these tasks as unchecked (`- [ ]`) at `gh pr create` time — QA hasn't run yet. They're a to-do list Claude comes back to: after the final browser QA (see *Where QA runs and what it covers*), **check (`- [x]`) every task it verified.** Do the checking with a surgical body edit (see *⛔ Editing PR Bodies*), never a wholesale replace.
-
-**Every task that ships is one Claude verified.** An empty box asserts nothing and explains nothing, so the developer gains no information from it. By handover each task is either checked or gone: verify it, or delete it and account for it. `None` is for a change with no user-visible surface, and its one line names that — `None. This only changes agent guidance and the rubric the abide PR check reads.` Data the scenario needs is QA setup, reached by the environment choice above, so it is never the line after `None`. A PR handed over with a list of empty boxes is an incomplete PR.
-
-A checked box is Claude's assertion "I ran this step and it passed" — never check one that wasn't actually verified, and if a step failed, don't check it; fix the code or raise it.
-
-### Screenshots
-
-At `gh pr create` time, leave one placeholder per user-visible behaviour — bold heading + `_<!-- what to capture -->_`. These placeholders are a to-do list for Claude, not a handoff to the developer: before handing the PR back, Claude does the browser QA (see *Where QA runs and what it covers*), captures the screenshots (see *Capturing during final QA*), and replaces every placeholder with the uploaded image (see *Uploading to the PR*). Handing back a user-visible PR with unfilled placeholders is incomplete. Use "None." only for pure internal changes with no user-visible surface.
-
-**Lead with what a reviewer must see.** Show only the lead screenshots prominently: the main change each placeholder names, usually one to three images in all. Every other image — other states, setup pages, Lookbook previews, screens the change leaves as they were — is supplemental and goes in one collapsed block under the leads, so the PR stays scannable:
-
-```markdown
-<details>
-<summary>More screenshots</summary>
-
-![...](...)
-</details>
-```
-
-Pick the leads by asking which images a reviewer would miss if they were hidden; a near-duplicate of a lead, a setup state or an unchanged screen belongs in the block.
-
-#### Capturing during final QA
-
-When taking screenshots via Chrome DevTools MCP for the placeholders above, decide the final destination up front — don't dump them somewhere intermediate and reorganise later.
-
-**Destination:** `~/Desktop/<branch-slug>-screenshots/`, where `<branch-slug>` is the current branch name with `/` replaced by `-` (so `feature/mds-v4-edit` → `feature-mds-v4-edit`). Per-branch subfolder is easy to drag from when filling in the PR body, and easy to delete after merge.
-
-**Filenames:** slugify the screenshot prompt verbatim. A placeholder of `_<!-- Edit this week, daily view -->_` becomes `edit-this-week-daily.png`. Self-describing filenames let you match files to PR prompts by sight — no index, no guessing order.
-
-**Workflow.** Chrome DevTools MCP's `take_screenshot` has a restrictive `filePath` allowlist that rejects `~/Desktop/...`, `$CLAUDE_JOB_DIR`, and most paths you'd want. The macOS system temp dir (`$TMPDIR`, resolves to `/var/folders/.../T/`) is always accepted and is the right intermediate.
-
-`take_screenshot` takes a literal string, not a shell expression — so resolve `$TMPDIR` and the branch slug to concrete values *before* the screenshot call, then reuse them:
-
-```bash
-# Resolve once at the start of QA
-TMP=$(echo -n "$TMPDIR")                            # e.g. /var/folders/zz/abc.../T/
-SLUG=$(git branch --show-current | tr '/' '-')      # e.g. feature-mds-v4-edit
-DEST="$HOME/Desktop/${SLUG}-screenshots"
-mkdir -p "$DEST"
-echo "TMP=$TMP  DEST=$DEST"                         # capture the resolved values
-```
-
-Then per screenshot, using the resolved literals:
-
-```
-take_screenshot filePath=/var/folders/zz/abc.../T/edit-this-week-daily.png
-```
-
-```bash
-mv /var/folders/zz/abc.../T/edit-this-week-daily.png \
-   /Users/<you>/Desktop/feature-mds-v4-edit-screenshots/edit-this-week-daily.png
-```
-
-**Never `cd` to do the move.** `cd` mutates persistent cwd, and downstream `git` / `gh` commands then silently target the wrong repo. `mv` with absolute paths doesn't need a cwd change.
-
-Don't use any repo's `tmp/` directory as an intermediate — it leaves stray files in the repo and forces a later move anyway. System temp → final destination, one move.
-
-#### Uploading to the PR
-
-gh uploads the screenshots as part of the body push, using `--attach`. There is no separate upload step.
-
-1. In the surgical body edit (see *⛔ Editing PR Bodies* below), put an image ref with the screenshot's **absolute** local path under each lead placeholder. Put the rest in the More screenshots block (see *Screenshots*):
-
-   ```markdown
-   ![Edit this week, daily view](/Users/<you>/Desktop/<branch-slug>-screenshots/edit-this-week-daily.png)
-   ```
-
-2. Push the body and attach every file it references, using the same absolute paths:
-
-   ```bash
-   gh pr edit <number> --body-file <scratchpad>/pr-<number>-body.md \
-     --attach "$DEST/edit-this-week-daily.png" \
-     --attach "$DEST/edit-this-week-weekly.png"
-   ```
-
-gh uploads each file and rewrites the matching local path to its `user-attachments` URL. If the body doesn't reference an attached file, gh adds that file to the end of the body, so attach only files the body references. Use absolute paths: gh resolves relative paths against the body file's directory, which is the scratchpad.
+A `fail` report means the work isn't done: fix the code and run it again. A change with no user-visible surface skips browser QA; say so when handing back.
 
 ### Tone
 

@@ -1,80 +1,46 @@
 ---
 name: qa
-description: Bring up a remote-devbox QA session for the current payaus worktree — one command replaces four terminals (tunnel, server, worker, webpack), plus a QA checklist from the PR and a suggested test organisation. Use when the user invokes /qa, says "QA this PR", "set up the devbox for QA", or "spin up QA for this branch".
+description: Browser QA of a payaus branch on the remote dev box, against a real customer's prod-scrubbed data. Picks a test org and hands over to payaus's /browser-qa. Use when the user invokes /qa, or when QA needs a specific customer's data (a ticket naming an org, user or record).
 ---
 
-# /qa — remote-devbox QA bring-up
+# /qa — dev box QA on customer data
 
-Orchestrates `qa-up` (`~/.local/bin/qa-up`) and layers on the parts that need judgment: extracting QA steps from the PR and finding a good test organisation.
+Native dev is the default for browser QA. This skill is the exception: the change has to be seen on a real customer's data, which only the dev box's prod-scrubbed copy holds. Payaus owns the tooling, so this skill only adds the parts payaus leaves to the developer: bringing the box up and choosing an org.
 
-This skill intentionally targets the **remote dev box** — an exception to the prefer-native-dev default. Use it when QA needs the shared, prod-scrubbed dataset.
+Read payaus's `bin/AGENTS.md` before step 2. It holds the dev box rules: the `DISABLE_DEV_NOTIFICATIONS=true` prefix, the AWS SSO handling, and that the database is shared and never changed destructively.
 
 ## Steps
 
-Run steps 1–3 first, then 4 in parallel with 5 (PR analysis needs no devbox).
+### 1. Sync the branch
 
-### 1. Establish context
+Run `git town sync` in the worktree, so QA runs against code that matches master. The shared dev DB is migrated as master merges. If sync stops on a conflict, report it and stop.
 
-`git rev-parse --show-toplevel` and current branch. qa-up infers the worktree from cwd; only pass a name explicitly if the user asked for a different worktree.
+### 2. Bring up the box
 
-### 2. Sync the branch
+Run `DISABLE_DEV_NOTIFICATIONS=true bin/dev status`.
 
-Run `git town sync` in the worktree first, so QA runs against code that's current with master (the shared dev DB is migrated as master merges). If sync stops on a conflict, surface it and stop — don't force past it.
+- It shows this worktree synced and every service running: go to step 3.
+- Otherwise ask the user to run `bin/run <worktree name>` in a terminal of their own. It runs in the foreground until Ctrl+C, so it is theirs to start. Say which worktree it currently syncs if that is a different one: `bin/run` asks before it switches, and whoever is QA'ing that worktree loses the server.
 
-### 3. Launch qa-up
+Then run `DISABLE_DEV_NOTIFICATIONS=true bin/dev wait` in the background with a timeout of about 15 minutes. It prints `Ready at <url>`, or an error to relay. A pending-migrations error is the user's call: ask before `bin/dev migrate`.
 
-Run `qa-up status` first. If it shows a different worktree being served, ask before launching: a swap to this worktree stops that session's app containers, and whoever was QA'ing it loses their server mid-session.
+### 3. Pick a test org
 
-```
-qa-up --no-attach
-```
-
-Run via Bash with `run_in_background: true`. qa-up streams milestones as it goes: `Launched …` immediately → `Tunnel synced …` within ~45s → (a few quiet minutes) → `Server up …` → `QA_READY …`. QA_READY means usable in the browser — the server responds *and* webpack's first compile is done. **Never start a second copy**; if qa-up reports the session is already serving this worktree, skip to step 5.
-
-There is one session, always named `qa`, and pointing qa-up at another worktree swaps it in place rather than rebuilding. If it reports `Swapping <old> → <new> (restarting: …)`, relay which roles are restarting: a tunnel-only swap is seconds, one that also restarts the server is a couple of minutes, and `needs a rebuild (the image inputs differ)` means the full bring-up time because Gemfile, yarn.lock or the Dockerfile differ between the two worktrees.
-
-Relay a `has no .env` line too — the box's copy goes with that sync and compose falls back to its defaults.
-
-### 4. QA checklist from the PR
-
-- `gh pr view --json number,title,body,url` (from the worktree — infers the PR from the branch).
-- Extract the section under a `## QA`, `## Testing`, or `## How to test` heading (payaus has no PR template; `## QA` is the common convention).
-- No such section → derive concrete QA steps from the diff (follow the PR-diff-size workflow in the global AGENTS.md § "Analyzing PR changes"). Say the checklist is derived, not authored.
-- No PR for the branch → say so and derive steps from `git log`/diff against master.
-
-### 5. Wait for readiness
-
-Two phases, with very different timing — don't conflate them:
-
-- **Tunnel sync is fast (seconds).** `Tunnel synced` should print within ~45s of `Launched` — the syncer rehashes the worktree first, which measures at a few seconds for ~39k files. If it hasn't after a minute, something is wrong — **do not tell the user to keep waiting.** Run `qa-up status` to see each role's state and its last output, and diagnose.
-- **Server boot is the slow part (a few minutes).** Only *after* `Tunnel synced` is a stretch of no output expected. `QA_READY url=… session=qa` is the success signal.
-
-If AWS SSO has expired, the tunnel tab runs `aws sso login` itself, which opens the user's browser — tell the user to approve it; the run continues automatically after approval (`qa-up status` shows the tunnel tab if unsure). Other failures are fast and explicit: dev box stopped (`bin/dev start`), or a pane exited (prints that pane's last output). Relay whatever qa-up prints. If output stalls with no such message, run `qa-up status` — never report a stall as normal.
-
-### 6. Test-org discovery
-
-After QA_READY, follow the dev-console contract (`payaus/.claude/skills/dev-console/SKILL.md` — `bin/dev runner`, strictly read-only, run from `~/programming/tanda/payaus`).
-
-Start from:
+While the box comes up, read the diff and the PR, then find 1–3 orgs with real data on the models the change touches. Use `bin/dev eval`, read-only, from the worktree. Start from:
 
 ```ruby
-Organisation.where(is_active: true).where.not(demo: true).where(country: "Australia").order(updated_at: :desc)
+puts Organisation.where(is_active: true).where.not(demo: true).where(country: "Australia")
+  .order(updated_at: :desc).limit(20).pluck(:id, :name).inspect
 ```
 
-Refine by what the diff touches — pick an org with real data on the changed models (e.g. rostering change → orgs with recent rosters; timesheet change → recent timesheets). Return 1–3 candidates with name + id.
+Narrow it by what the diff touches: a rostering change wants orgs with recent rosters, a timesheet change wants recent timesheets. An org named in the ticket wins over any search.
 
-### 7. Open the login tab, then hand over
+### 4. Run browser QA
 
-The devbox login is the one step only the user can do. Agents hold no credentials for the prod-scrubbed data: its Google login rejects the devbox callback URL (`redirect_uri_mismatch`), and the local seeded accounts don't exist there.
+Load payaus's `/browser-qa` and run it with the environment and org named, so it asks neither:
 
-Everything before the login is yours. The moment QA_READY prints, open the QA_READY URL with `mcp__chrome-devtools__new_page`. That opens it in the Chrome profile `manual-verifier` drives, so the session the user creates there is the one the verifier reuses. Never use `open -a "Google Chrome"`: that is the user's everyday profile, and a login there never reaches the verifier.
+```
+/browser-qa <PR number> use the dev box and org <org id>
+```
 
-Then tell the user the tab is open in the MCP Chrome and ask them to sign in as a sysadmin. Dispatch `manual-verifier` once they confirm.
-
-### 8. Report
-
-- QA checklist (numbered)
-- Test org name + id
-- App URL (from the QA_READY line)
-- `qa-up attach` to watch the tabs. The tab bar carries the state: the first tab names the worktree and branch being served, and each role tab is marked ○ waiting, ● running or ✗ dead
-- `qa-up --down` to tear down when finished
+It signs in as a per-developer bot, drives the browser, and posts its report to the PR.

@@ -42,7 +42,7 @@ end
 def checkout_for(worktree)
   served = File.join(PUMA_DEV, worktree)
   unless File.exist?(served)
-    abort("puma-dev does not serve #{worktree}.test — run bin/native/ensure_running.sh from that " \
+    abort("puma-dev does not serve #{worktree}.test — run bin/native/dev setup from that " \
           "directory first. Currently served: #{served_hosts.join(", ")}")
   end
 
@@ -54,7 +54,7 @@ def ensure_local_database(checkout)
   abort("RUNNING_LOCAL_NATIVE_ENV is not true in this shell, so bin/rails would not use the local database.") unless ENV["RUNNING_LOCAL_NATIVE_ENV"] == "true"
   return if File.exist?(File.join(checkout, ".native.env"))
 
-  abort("#{checkout} has no .native.env — run bin/native/ensure_running.sh there first.")
+  abort("#{checkout} has no .native.env — run bin/native/dev setup there first.")
 end
 
 def sign_in_token(checkout, email)

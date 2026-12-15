@@ -1,12 +1,12 @@
 export const meta = {
   name: 'implement-spec-slice',
-  description: 'Take one spec slice to a verified draft PR: build, browser-QA gate, PR screenshots; CI fix loop only with start_at ci',
+  description: 'Take one spec slice to a verified draft PR: build, browser-QA gate, browser-qa report on the PR; CI fix loop only with start_at ci',
   whenToUse: 'Launched by the implement-spec skill, one run per slice',
   phases: [
     { title: 'Preflight', detail: 'Native dev, local DB and git town ready' },
     { title: 'Build', detail: 'TDD build of the slice to a draft PR' },
     { title: 'QA', detail: 'manual-verifier gate, fix and re-verify' },
-    { title: 'PR', detail: 'Screenshots and QA boxes on the PR' },
+    { title: 'PR', detail: 'browser-qa report on the PR' },
     { title: 'CI', detail: 'Fix red CI (start_at: ci only)' },
   ],
 }
@@ -17,11 +17,11 @@ const revising = args.start_at === 'revise'
 const startIndex = revising ? STAGES.indexOf('qa') : STAGES.indexOf(args.start_at || 'build')
 const knownIssues = [...(args.known_issues || [])]
 const browserQa = args.qa !== false
-const NO_QA = 'This slice has no user-visible change, so it has no browser QA: return qa_checklist as an empty string, and say in the PR\'s Manual Browser QA section that there is nothing user-visible to verify.'
+const NO_QA = 'This slice has no user-visible change, so it has no browser QA: return qa_checklist as an empty string.'
 
 const RULES = `Ground rules: CLAUDE.md applies. Work only in the worktree given, by absolute path (EnterWorktree is unavailable to you). Hold the slice's branch only while you work: check it out in the worktree first (\`git checkout <branch>\`, or create it for a new slice), and once your last commit is pushed, finish with \`git checkout --detach\`, so git town can sync and clean up the stack from any other worktree. Push only with \`git town sync --push\` (load /git-town first). The PR stays a draft: no gh pr ready, no run-bk label, no GitHub comments, no force-push or amend, no bare git stash. The notes repo belongs to the coordinator. If the spec looks wrong for this slice, return blocked and say what decision is needed. Exhale every commit: when the exhale hook fires after a non-refactor commit, run the command it names (\`bin/diff-quality --no-browser --no-tests --last-commit\`), apply the cleanups Beck's four rules call for in a separate refactor commit, and list each smell you leave in place, with the reason, in exhale_left.`
 
-const PREP = (worktree) => browserQa ? `Leave native dev ready for browser QA in ${worktree}: \`bin/native/ensure_running.sh\` (once), \`bin/rails db:migrate\` when migrations are pending, \`yarn build\`, then \`bin/native/restart\` (never piped through tail or head).` : ''
+const PREP = (worktree) => browserQa ? `Leave native dev ready for browser QA in ${worktree}: \`bin/native/dev start\` (in the background, about a 15 minute timeout; it starts the worker and webpack and waits for the app), \`bin/rails db:migrate\` when it reports pending migrations, then \`bin/native/dev restart\` (never piped through tail or head).` : ''
 
 const EXHALE_LEFT = { exhale_left: { type: 'array', items: { type: 'string' } } }
 const RESULT = {
@@ -43,7 +43,7 @@ const QA = {
   type: 'object',
   properties: {
     verdict: { type: 'string', enum: ['PASS', 'FAIL', 'COULD_NOT_RUN'] },
-    pages: { type: 'array', items: { type: 'object', properties: { page: { type: 'string' }, result: { type: 'string' }, observations: { type: 'string' }, screenshot_path: { type: 'string' }, prominence: { type: 'string', enum: ['lead', 'supplemental'] } }, required: ['page', 'result', 'observations'] } },
+    pages: { type: 'array', items: { type: 'object', properties: { page: { type: 'string' }, result: { type: 'string' }, observations: { type: 'string' } }, required: ['page', 'result', 'observations'] } },
     noted_noise: { type: 'array', items: { type: 'string' } },
     problems: { type: 'array', items: { type: 'string' } },
   },
@@ -103,13 +103,9 @@ function verify(attempt) {
 Checklist:
 ${slice.qa_checklist}
 
-Coverage, on top of the checklist:
-- Every Manual Browser QA box in the PR body (\`gh pr view ${slice.pr_number} --json body\`) — check each one and report it as its own page entry, quoting the box text.
-- Every ViewComponent the PR adds or changes (\`gh pr diff ${slice.pr_number} --name-only\`, paths under app/view_components/): open its Lookbook previews (the app's /lookbook) and screenshot each preview state.
+Coverage, on top of the checklist: every ViewComponent the PR adds or changes (\`gh pr diff ${slice.pr_number} --name-only\`, paths under app/view_components/). Open its Lookbook previews (the app's /lookbook) and check each preview state.
 
-Pass rule: PASS means every checklist step, every PR QA box and every changed component's previews were checked and held. FAIL on a defect this branch introduced — something the checklist expects that is missing or wrong, a broken interaction, or a console error from code the branch changed — and FAIL on any step you could not check (a feature flag, data or permission missing), naming what was missing so it can be set up. A console error that also appears on comparable pages the branch never touched is noise: record it in noted_noise and keep going.${known}
-
-Save one PNG screenshot per checklist page, PR box and preview state under ${slice.worktree_path}/tmp/qa-slice-${slice.slice}/ and return the paths. Mark each page's prominence: \`lead\` for the few that show this slice's main change (the ones a reviewer would miss if hidden, usually one to three), \`supplemental\` for the rest.`, { label: `qa#${attempt}`, phase: 'QA', agentType: 'manual-verifier', model: 'haiku', schema: QA })
+Pass rule: PASS means every checklist step and every changed component's previews were checked and held. FAIL on a defect this branch introduced — something the checklist expects that is missing or wrong, a broken interaction, or a console error from code the branch changed — and FAIL on any step you could not check (a feature flag, data or permission missing), naming what was missing so it can be set up. A console error that also appears on comparable pages the branch never touched is noise: record it in noted_noise and keep going.${known}`, { label: `qa#${attempt}`, phase: 'QA', agentType: 'manual-verifier', model: 'haiku', schema: QA })
 }
 
 async function qaGate() {
@@ -156,9 +152,9 @@ ${args.notes || ''}
 
 ${base}
 
-Process: load /git-town. Inhale — load /write-ruby-tests, failing tests first, then the implementation; load /design-system-haml before any HAML; commit. Exhale — /simplify-with-analysis master, cleanups in a separate commit. Lint changed files (rubocop, srb tc, haml-lint) and fix what they report. Run touched test files (bin/rails test file:line) and /flaky-test-check on new tests. Run the local Abide check (bin/abide_model.rb, bin/abide_check.rb) when feasible and fix act findings. Open the draft PR per /git-town (assignee, labels, short human body), leaving screenshots and QA boxes for a later step. ${PREP('your worktree')}
+Process: load /git-town. Inhale — load /write-ruby-tests, failing tests first, then the implementation; load /design-system-haml before any HAML; commit. Exhale — /simplify-with-analysis master, cleanups in a separate commit. Lint changed files (rubocop, srb tc, haml-lint) and fix what they report. Run touched test files (bin/rails test file:line) and /flaky-test-check on new tests. Run the local Abide check (bin/abide_model.rb, bin/abide_check.rb) when feasible and fix act findings. Open the draft PR per /git-town (assignee, labels, short human body); browser QA posts to it in a later step. ${PREP('your worktree')}
 
-${browserQa ? `Return qa_checklist: click-by-click instructions a browser verifier can follow — where to start, what to click, and exactly what must be true on each page, including org settings, feature flags or local data that change what shows. Give every state change as a \`bin/rails runner\` command against the local native DB, each paired with a restore command — the verifier changes state only that way. Write the PR's Manual Browser QA boxes from the same steps, one box per step, and add a step for each Lookbook preview state of any ViewComponent this slice adds or changes.` : NO_QA}
+${browserQa ? `Return qa_checklist: click-by-click instructions a browser verifier can follow — where to start, what to click, and exactly what must be true on each page, including org settings, feature flags or local data that change what shows. Give every state change as a \`bin/rails runner\` command against the local native DB, each paired with a restore command — the verifier changes state only that way. Add a step for each Lookbook preview state of any ViewComponent this slice adds or changes.` : NO_QA}
 ${RULES}`, { label: 'build', phase: 'Build', isolation: 'worktree', schema: BUILD }))
   if (!built || built.status !== 'ok' || !built.pr_number) return stop('Build', built)
   Object.assign(slice, { pr_number: built.pr_number, branch: built.branch, worktree_path: built.worktree_path, app_url: built.app_url, qa_checklist: built.qa_checklist })
@@ -186,7 +182,7 @@ ${args.revision}
 
 ${args.notes || ''}
 
-Make the change test-first: adjust or replace the tests for behaviour that changes, delete tests for behaviour that goes, then the implementation. Lint changed files, run the touched test files, commit, push. Update the PR title and body so they describe the PR as it now is (surgical edits, per /git-town), and rewrite its Manual Browser QA boxes to match the new checklist, unticked. ${PREP(slice.worktree_path)}
+Make the change test-first: adjust or replace the tests for behaviour that changes, delete tests for behaviour that goes, then the implementation. Lint changed files, run the touched test files, commit, push. Update the PR title and body so they describe the PR as it now is (surgical edits, per /git-town). ${PREP(slice.worktree_path)}
 
 ${browserQa ? `Return qa_checklist: click-by-click instructions a browser verifier can follow for the revised PR — including Lookbook preview states of any ViewComponent it adds or changes, and every org-state change as a \`bin/rails runner\` command against the local native DB paired with a restore command.` : NO_QA}
 ${RULES}`, { label: 'revise', phase: 'Build', schema: REVISE }))
@@ -197,9 +193,14 @@ ${RULES}`, { label: 'revise', phase: 'Build', schema: REVISE }))
 if (browserQa && startIndex <= 1) {
   const gate = await qaGate()
   if (!gate.ok) return stop('QA', gate)
-  track(await agent(`Update draft PR #${slice.pr_number}'s body (worktree ${slice.worktree_path}): use the /git-town skill's screenshot workflow and follow its Screenshots rule — upload the screenshots QA marked \`lead\` prominently under their placeholders, and every \`supplemental\` one (other states, setup pages, Lookbook previews) in the collapsed More screenshots block — and tick each Manual Browser QA box this QA verified (QA passed, so that is every box). Edit those sections surgically and keep the rest of the body as it is.
-${JSON.stringify(gate.qa, null, 2)}
-${RULES}`, { label: 'pr-screenshots', phase: 'PR', model: 'haiku', effort: 'low', schema: RESULT }))
+  const report = track(await agent(`Post the browser QA report for draft PR #${slice.pr_number}, from worktree ${slice.worktree_path}. Read payaus's browser-qa skill (.claude/skills/browser-qa/SKILL.md) and follow it, running unattended. Use the environment and sign-in that the /git-town skill's *Browser QA* section gives for native dev. Take the checklist below as the PR's testing notes for its test plan. Posting the report comment and adding the qa-complete label are part of this step; the ground rules' "no GitHub comments" doesn't cover them.
+
+Checklist:
+${slice.qa_checklist}
+
+Return ok when the report is posted with result pass, otherwise blocked. Put its final \`browser-qa: …\` line in summary.
+${RULES}`, { label: 'browser-qa', phase: 'PR', effort: 'medium', schema: RESULT }))
+  if (!report || report.status !== 'ok') return stop('PR', report)
 }
 
 if (args.start_at === 'ci') {

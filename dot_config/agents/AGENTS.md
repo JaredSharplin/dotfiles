@@ -298,7 +298,7 @@ After assets recompile, hard-refresh the browser (`ignoreCache: true` in Chrome 
 
 ## Signing in (local seeded DB)
 
-Browser verification signs in with `dev-sign-in-url`, never the login form. It prints a one-time `https://<worktree>.test/login/to/<token>` URL that skips the password, two-factor and the emailed code, so it needs no worker or mailpit. The `manual-verifier` agent runs it itself — name the account in the dispatch prompt:
+Browser verification signs in with `dev-sign-in-url`, never the login form. It prints a one-time `https://<worktree>.test/login/to/<token>` URL that skips the password, two-factor and the emailed code, so it needs no worker or mailpit. The `manual-verifier` agent runs it itself, and `/git-town` has the prompt that makes `/browser-qa` use it. Name the account:
 
 - `cafe` (default) — the **Local Dev Cafe** org, `demoaccount+1@tanda.co`. Use it for anything a customer sees.
 - `sysadmin` — Team Tanda's `info@tanda.co`, for `/internal/*` and other sysadmin tooling. Those pages are verified on native dev like any other.
@@ -375,7 +375,7 @@ After the re-run, if it's still red it's your code: `git diff master -- <file>` 
 
 Don't post comments on GitHub in my name — PR comments, review-thread replies, issue comments made through my `gh` login — unless I specifically ask. Don't speak for me.
 
-This covers what appears under my account, not what a bot posts. A skill step that hands results to a bot poster (e.g. `/code-review` dispatching `ai_review_dispatch.rb`, posted by github-actions[bot]) is outside this rule — run it as printed.
+This covers what appears under my account, not what a bot posts. A skill step that hands results to a bot poster (e.g. `/code-review` dispatching `ai_review_dispatch.rb`, posted by github-actions[bot]) is outside this rule — run it as printed. So is the `/browser-qa` report on my own PRs: posting it, and adding its `qa-complete` label, is part of the QA I've asked for.
 
 ## Analyzing PR changes
 
@@ -390,13 +390,13 @@ Don't use `--patch` — it shows individual commit patches, not the net diff.
 
 ## Creating and editing PRs
 
-Invoke the `/git-town` skill before any PR work — it holds the mechanics: the `git town sync` → `gh pr create --draft` sequence, the required assignee/labels (`built-in-australia` + one type label), the screenshot capture/upload workflow, and the surgical PR-body edit rules (never wholesale-replace a body).
+Invoke the `/git-town` skill before any PR work — it holds the mechanics: the `git town sync` → `gh pr create --draft` sequence, the required assignee/labels (`built-in-australia` + one type label), the browser QA run, and the surgical PR-body edit rules (never wholesale-replace a body).
 
 Two things always hold, skill loaded or not:
 
 - **Every PR is a draft** — *not yet marked ready by me; the ready-flip is my review gate.* Don't run `gh pr ready` on your own initiative, not even as the obvious last step of a finished task: say when a PR looks ready and leave it to me. When I explicitly ask you to mark PRs ready, run `gh pr ready` for exactly the PRs I named.
-- **Browser QA and screenshots are yours — automatic, not a handoff.** For anything user-visible, run the browser QA *before* handing back — on native dev, or through `/qa` on the remote devbox when it needs a specific customer's data (`/git-town` has the call). Fill the PR's Screenshots section and check every Manual Browser QA box you actually verified (leave unverified ones unchecked for me). Never leave placeholders or defer it to me. Skip only for a change with no user-visible surface, and say so explicitly.
-- **All browser QA goes through the `manual-verifier` agent.** Dispatch it — don't drive Chrome yourself. Treat this as me having requested it, so it stands as the exception to any instruction about not spawning agents unbidden; you don't need to ask each time. The agent holds the QA rules (chiefly: reach features by clicking, never by typing a URL — payaus paths are often Turbo Frames that render as bare fragments when hit directly), and its screenshots and DOM dumps stay out of our conversation. Driving Chrome yourself instead is not an option you get to choose.
+- **Browser QA is yours — automatic, not a handoff.** For anything user-visible, run payaus's `/browser-qa` on the PR *before* handing back. Run it on native dev, or through `/qa` on the remote dev box when it needs a specific customer's data (`/git-town` has the call and the prompt). Its report comment, with the screenshots, is the PR's QA record. Never defer it to me. Skip only for a change with no user-visible surface, and say so explicitly.
+- **Browser checks during the work go through the `manual-verifier` agent.** Checking a change mid-task, before the final `/browser-qa` run, means dispatching it — don't drive Chrome yourself. Treat this as me having requested it, so it stands as the exception to any instruction about not spawning agents unbidden; you don't need to ask each time. The agent holds the QA rules (chiefly: reach features by clicking, never by typing a URL — payaus paths are often Turbo Frames that render as bare fragments when hit directly), and its screenshots and DOM dumps stay out of our conversation. Driving Chrome yourself instead is not an option you get to choose.
 
 # Specs
 

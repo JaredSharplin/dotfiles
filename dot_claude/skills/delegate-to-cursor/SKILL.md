@@ -21,7 +21,7 @@ cursor-agent runs the task end to end: it reads the code, sets up its worktree, 
    - `bundle exec rubocop` and `srb tc` pass on changed files
    - the global rules this task touches. Typical ones: fix lints by restructuring, never with disable comments; `# typed: strict` on new app files (`true` for controllers); no code comments; translated user-facing strings; exact assertions in payroll tests.
    - for a PR task: "Read `~/.claude/skills/git-town/SKILL.md` and follow it to open a draft PR, body style included." Never `gh pr ready`, `git push --force` or `git commit --amend`.
-   - for a user-visible change: "Do the browser QA yourself on native dev: run `bin/native/ensure_running.sh` in the worktree, sign in with `dev-sign-in-url`, reach the feature by clicking, then add screenshots and tick the QA boxes you verified, as the git-town skill describes."
+   - for a user-visible change: "Do the browser QA yourself on native dev: run `bin/native/dev start` in the worktree, then run payaus's browser-qa skill (`.claude/skills/browser-qa/SKILL.md`) on the PR, with the environment and sign-in the git-town skill's *Browser QA* section gives."
 
 2. **Run it in the background** with `run_in_background: true`. In payaus:
 
@@ -32,4 +32,4 @@ cursor-agent runs the task end to end: it reads the code, sets up its worktree, 
 
    In any other repo, run from its root and swap `--add-dir …` for `-w <name>`, and leave the setup line out of the brief. Carry on with other work while it runs.
 
-3. **Report.** When it finishes, give the user the PR link, or the branch and worktree path if there's no PR, plus cursor-agent's own summary. The handoff ends there: cursor-agent's QA and screenshots stand in for the `manual-verifier` pass the global rules ask for, so dispatch nothing after it.
+3. **Report.** When it finishes, give the user the PR link, or the branch and worktree path if there's no PR, plus cursor-agent's own summary. The handoff ends there: cursor-agent's browser-qa report stands in for the QA the global rules ask for, so dispatch nothing after it.

@@ -40,11 +40,11 @@ Workflow({
 
 Slices are not code-reviewed here. The workflow runs no review rounds, and the coordinator doesn't run `/code-review` on its own initiative. Every review round on every relaunch would pile reviews onto the PR. The developer runs `/code-review` when they want a review.
 
-A slice that already has a PR passes `existing` and the stage to restart from. When the user changes what an open PR should do, update the spec first, then relaunch it with `start_at: "revise"` and their instruction as `revision`: an agent syncs the branch with its parent, makes the change, rewrites the PR's description and QA boxes, and the slice runs QA again. The result carries everything the next launch needs: branch, PR, worktree, checklist and `known_issues`.
+A slice that already has a PR passes `existing` and the stage to restart from. When the user changes what an open PR should do, update the spec first, then relaunch it with `start_at: "revise"` and their instruction as `revision`: an agent syncs the branch with its parent, makes the change, rewrites the PR's description, and the slice runs QA again. The result carries everything the next launch needs: branch, PR, worktree, checklist and `known_issues`.
 
 Every code change to an open slice PR — fixes, splits, retargets, conflict merges that change the PR's own code — goes through this workflow: `existing` plus `start_at: "revise"` with the change as `revision`, or `"qa"` / `"ci"`. Its `RULES` and per-step models then apply. Never hand the change to a one-off Agent briefed by the coordinator. A relaunch on an existing PR skips the preflight, since the build already proved the environment.
 
-A change to the PR body alone — wording, links, a table, ticking a box — is the exception. A workflow run costs a full set of agent contexts for a one-line edit. The coordinator makes it directly in the main session, following /git-town's surgical body-edit rules: fetch the body to a file, Edit it, read it back, push once with `gh pr edit --body-file`. Run the prose through /ste80-humanizer. The head commit doesn't change, so nothing reruns.
+A change to the PR body alone — wording, links, a table — is the exception. A workflow run costs a full set of agent contexts for a one-line edit. The coordinator makes it directly in the main session, following /git-town's surgical body-edit rules: fetch the body to a file, Edit it, read it back, push once with `gh pr edit --body-file`. Run the prose through /ste80-humanizer. The head commit doesn't change, so nothing reruns.
 
 Merging master is the exception when the PR's own changes come through it unchanged: a clean merge, or a conflict resolved by keeping master's code and re-applying the PR's lines as they were. The workflow's revise and QA rounds turn a few minutes into twenty for no value. Do it directly in the slice's worktree: `git town sync`, resolve, `srb tc`, the tests for the conflicted files, `git town sync --push`. If master's change means the PR's code has to change too (a rewrite no longer fits, a sig no longer matches a new caller), that part is a real change: send it through the workflow.
 
@@ -58,7 +58,7 @@ Record the slice's branch and PR in the Build table, then commit and push `~/not
 
 After a `done` result, watch CI without blocking: start `gh pr checks <n> --watch --fail-fast` with Bash `run_in_background` — never an agent, a workflow stage or a foreground wait. Holding a run open for CI burns tokens and makes a finished slice look stuck. When the command exits: non-zero means a check is red, so tell the user which one and relaunch the slice with `existing` and `start_at: "ci"`, the fix loop; zero gets one line, "CI green on #<n>". A draft runs only GitHub's checks, not Buildkite: for a draft say "GitHub checks pass on #<n>", and call CI green only once Buildkite has passed on a PR marked ready.
 
-Done when every slice is `done` — a draft PR with QA screenshots and green CI — or the user holds the one decision that unblocks the next run.
+Done when every slice is `done` — a draft PR with a passing `/browser-qa` report and green CI — or the user holds the one decision that unblocks the next run.
 
 ## Stops
 
@@ -67,13 +67,14 @@ Done when every slice is `done` — a draft PR with QA screenshots and green CI 
 | Preflight | Local dev isn't ready (a failing migration, git town or `gh` setup). The result names the one command for the user. |
 | Build / Revise | The spec looks wrong for the slice, or the change can't be made as asked. |
 | QA | The fix agent returned `blocked`, or three QA rounds still failed. |
+| PR | The gate passed but the `/browser-qa` report didn't. Its summary carries the `browser-qa:` result line; the report itself is on the PR. |
 | CI | A check stayed red after three fix rounds. |
 
 ## The QA gate
 
-The gate is a workflow step of agent type `manual-verifier` — workflow agents have no Agent tool, so the script dispatches the verifier. A slice fails QA only on a defect its branch introduced. A console error that appears the same way on comparable pages the branch never touched is **known noise**: a fix agent proves it from the code, the script adds it to `known_issues`, and QA re-runs. Master is green, so known noise is the whole meaning of "not caused by this branch".
+The gate is a workflow step of agent type `manual-verifier` — workflow agents have no Agent tool, so the script dispatches the verifier. It drives the fix loop. Once it passes, a `/browser-qa` run posts the PR's QA report, which is the record a reviewer reads. A slice fails QA only on a defect its branch introduced. A console error that appears the same way on comparable pages the branch never touched is **known noise**: a fix agent proves it from the code, the script adds it to `known_issues`, and QA re-runs. Master is green, so known noise is the whole meaning of "not caused by this branch".
 
-A slice that changes nothing user-visible — test-only or tooling changes — launches with `qa: false`: it skips native dev prep, the gate and the screenshots, and runs build only.
+A slice that changes nothing user-visible — test-only or tooling changes — launches with `qa: false`: it skips native dev prep, the gate and the `/browser-qa` report, and runs build only.
 
 ## When the Workflow tool is unavailable
 
