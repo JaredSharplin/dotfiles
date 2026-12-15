@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# ymc — temporary wrapper around youtube-music-cli (Homebrew's ymc) until upstream fixes land.
+#
+# Before every run it signs ymc in with Firefox's current YouTube cookies, because
+# `ymc login --cookies-from-browser firefox` times out. It also makes ymc act as the
+# signed-in Google account's brand account (a separate YouTube identity under the same
+# login), which ymc has no setting for, by re-patching ymc's bundle whenever a
+# `brew upgrade` replaces it. Then it runs the real ymc with the same arguments.
+
+require "json"
+require "net/http"
+require "open3"
+require "tempfile"
+
+HOMEBREW_YMC = "/opt/homebrew/bin/ymc"
+YT_DLP_PYTHON = "/opt/homebrew/opt/yt-dlp/libexec/bin/python"
+YMC_CREDENTIALS = File.expand_path("~/.youtube-music-cli/credentials.json")
+UNPATCHED_CLIENT_CREATION = /\.create\(\{cookie:(\w+)\(\)\.getCookie\(\)\?\?void 0\}\)/
+PATCHED_CLIENT_CREATION_MARKER = 'on_behalf_of_user:"'
+EXPORT_FIREFOX_YOUTUBE_COOKIES = <<~PYTHON
+  import sys
+  from yt_dlp.cookies import extract_cookies_from_browser, YoutubeDLCookieJar
+  jar = YoutubeDLCookieJar(sys.argv[1])
+  for cookie in extract_cookies_from_browser("firefox"):
+      if cookie.domain.lstrip(".").endswith("youtube.com"):
+          jar.set_cookie(cookie)
+  jar.save(ignore_discard=True, ignore_expires=True)
+PYTHON
+
+def warn_ymc_wrapper(message) = warn("ymc wrapper: #{message}")
+
+def sign_in_with_firefox_youtube_cookies
+  Tempfile.create("youtube-cookies") do |cookie_file|
+    _, export_errors, export_status = Open3.capture3(YT_DLP_PYTHON, "-I", "-c", EXPORT_FIREFOX_YOUTUBE_COOKIES, cookie_file.path)
+    next warn_ymc_wrapper("could not read Firefox's YouTube cookies: #{export_errors.lines.last}") unless export_status.success?
+
+    login_output, _ = Open3.capture2e(HOMEBREW_YMC, "login", "--cookies-file", cookie_file.path)
+    warn_ymc_wrapper("ymc sign-in failed: #{login_output.strip.lines.last}") unless login_output.include?("Successfully signed in")
+  end
+end
+
+def values_for_key(node, key)
+  case node
+  in Hash then node.flat_map { |node_key, value| (node_key == key) ? [value] : values_for_key(value, key) }
+  in Array then node.flat_map { values_for_key(it, key) }
+  else []
+  end
+end
+
+def brand_account_page_ids
+  cookie_header = JSON.parse(File.read(YMC_CREDENTIALS))["cookie"]
+  Net::HTTP.get(URI("https://www.youtube.com/getAccountSwitcherEndpoint"), {"Cookie" => cookie_header, "User-Agent" => "Mozilla/5.0"})
+    .delete_prefix(")]}'")
+    .then { JSON.parse(it) }
+    .then { values_for_key(it, "accountItem") }
+    .filter_map { values_for_key(it, "pageId").first }
+    .uniq
+end
+
+def patch_ymc_to_act_as_brand_account
+  bundle = File.realpath(HOMEBREW_YMC)
+  source = File.read(bundle)
+  return if source.include?(PATCHED_CLIENT_CREATION_MARKER)
+  unless source.scan(UNPATCHED_CLIENT_CREATION).size == 1
+    return warn_ymc_wrapper("this ymc version changed the code the brand-account patch edits; Account Library will show the main account")
+  end
+
+  page_ids = brand_account_page_ids
+  return warn_ymc_wrapper("expected one brand account, found #{page_ids.size}; Account Library will show the main account") unless page_ids.one?
+
+  page_id = page_ids.first
+
+  File.write(bundle, source.sub(UNPATCHED_CLIENT_CREATION) { ".create({cookie:#{$1}().getCookie()??void 0,on_behalf_of_user:\"#{page_id}\"})" })
+end
+
+sign_in_with_firefox_youtube_cookies unless %w[login logout].include?(ARGV.first)
+patch_ymc_to_act_as_brand_account
+exec(HOMEBREW_YMC, *ARGV)
